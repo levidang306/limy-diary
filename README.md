@@ -53,7 +53,7 @@ pnpm --filter @limy/design --filter @limy/contracts --filter @limy/crypto build
 Run each in its own terminal:
 
 ```bash
-pnpm --filter @limy/api dev                  # http://localhost:4000/v1/health/ready · emails: http://localhost:8025
+pnpm --filter @limy/api dev                  # builds shared packages + Prisma client first · :4000 · emails :8025
 pnpm --filter @limy/app exec expo start      # press w for web (http://localhost:8081), i / a for simulators
 pnpm --filter @limy/admin dev                # http://localhost:5173
 ```

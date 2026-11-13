@@ -13,7 +13,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:e2e": "prisma generate && vitest run --config ./vitest.config.e2e.ts",
-    "dev": "nest start --watch",
+    "dev": "turbo run build --filter=@limy/api^... --output-logs=errors-only && prisma generate && nest start --watch",
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
     "generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
