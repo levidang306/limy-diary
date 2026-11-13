@@ -26,6 +26,8 @@ export const REDACT_PATHS = [
   '*.umkWrappedByRecovery',
   '*.privateKeyWrapped',
   '*.profileCipher',
+  '*.umkVerifier',
+  '*.kdf',
 ];
 
 const REQUEST_ID = /^[A-Za-z0-9-]{8,64}$/;

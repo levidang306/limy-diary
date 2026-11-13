@@ -90,6 +90,12 @@ export interface KeySetupResult {
     umkWrappedByPass: Uint8Array;
     umkWrappedByRecovery: Uint8Array;
     umkVersion: number;
+    /** X25519 identity public key (shared with the partner for key hand-off). */
+    publicKey: Uint8Array;
+    /** Identity private key sealed under the UMK. */
+    privateKeyWrapped: Uint8Array;
+    /** Proof-of-UMK token: lets the server require UMK knowledge for key changes without learning the UMK. */
+    umkVerifier: Uint8Array;
   };
 }
 
@@ -308,16 +314,102 @@ export function createLimyCrypto(sodium: Sodium) {
     const recoveryCode = generateRecoveryCode();
     const rwk = recoveryWrappingKey(recoveryCode);
     const ctx = { type: 'umk', id: userId, keyVersion: 1 };
+    const identity = sodium.crypto_box_keypair();
     const upload = {
       suite: SUITE_V1,
       kdf,
       umkWrappedByPass: wrapKey(pwk, umk, ctx),
       umkWrappedByRecovery: wrapKey(rwk, umk, ctx),
       umkVersion: 1,
+      publicKey: identity.publicKey,
+      privateKeyWrapped: seal(umk, identity.privateKey, {
+        type: 'identity-sk',
+        id: userId,
+        keyVersion: 1,
+      }),
+      umkVerifier: umkVerifier(umk),
     };
     wipe(pwk);
     wipe(rwk);
+    wipe(identity.privateKey);
     return { umk, recoveryCode, upload };
+  }
+
+  /**
+   * Deterministic, non-reversible token derived from the UMK. The server stores only its SHA-256 and
+   * requires it for passphrase/recovery changes, so a stolen login session alone cannot overwrite keys.
+   */
+  function umkVerifier(umk: Uint8Array): Uint8Array {
+    assertKey(umk);
+    return deriveSubkey(umk, 'umk-verifier:v1');
+  }
+
+  /** Re-wrap the UMK under a new passphrase (no content re-encryption). */
+  function rewrapWithPassphrase(
+    userId: string,
+    umk: Uint8Array,
+    passphrase: string,
+    umkVersion: number,
+    cost = DEFAULT_KDF as { opsLimit: number; memLimit: number },
+  ) {
+    const kdf = newKdfParams(cost);
+    const pwk = deriveKeyFromPassphrase(passphrase, kdf);
+    try {
+      return {
+        kdf,
+        umkWrappedByPass: wrapKey(pwk, umk, { type: 'umk', id: userId, keyVersion: umkVersion }),
+      };
+    } finally {
+      wipe(pwk);
+    }
+  }
+
+  /** Issue a new recovery code; the previous one stops working once the server stores the new wrap. */
+  function rewrapWithNewRecoveryCode(userId: string, umk: Uint8Array, umkVersion: number) {
+    const recoveryCode = generateRecoveryCode();
+    const rwk = recoveryWrappingKey(recoveryCode);
+    try {
+      return {
+        recoveryCode,
+        umkWrappedByRecovery: wrapKey(rwk, umk, {
+          type: 'umk',
+          id: userId,
+          keyVersion: umkVersion,
+        }),
+      };
+    } finally {
+      wipe(rwk);
+    }
+  }
+
+  /** Open the identity private key (needed later to receive sealed keys from the partner). */
+  function openIdentityKey(
+    userId: string,
+    umk: Uint8Array,
+    privateKeyWrapped: Uint8Array,
+    umkVersion: number,
+  ): Uint8Array {
+    return open(umk, privateKeyWrapped, {
+      type: 'identity-sk',
+      id: userId,
+      keyVersion: umkVersion,
+    });
+  }
+
+  function sealToPublicKey(message: Uint8Array, publicKey: Uint8Array): Uint8Array {
+    return sodium.crypto_box_seal(message, publicKey);
+  }
+
+  function openSealed(
+    ciphertext: Uint8Array,
+    publicKey: Uint8Array,
+    privateKey: Uint8Array,
+  ): Uint8Array {
+    try {
+      return sodium.crypto_box_seal_open(ciphertext, publicKey, privateKey);
+    } catch {
+      throw new LimyCryptoError('DECRYPT_FAILED', 'decryption failed');
+    }
   }
 
   function unlockWithPassphrase(
@@ -399,6 +491,12 @@ export function createLimyCrypto(sodium: Sodium) {
     sealFile,
     openFile,
     setupUserKeys,
+    umkVerifier,
+    rewrapWithPassphrase,
+    rewrapWithNewRecoveryCode,
+    openIdentityKey,
+    sealToPublicKey,
+    openSealed,
     unlockWithPassphrase,
     unlockWithRecoveryCode,
     benchmarkArgon2id,
@@ -410,6 +508,12 @@ export function createLimyCrypto(sodium: Sodium) {
 }
 
 export type LimyCrypto = ReturnType<typeof createLimyCrypto>;
+
+export {
+  assessPassphrase,
+  PASSPHRASE_MIN_LENGTH,
+  type PassphraseAssessment,
+} from './passphrase.js';
 
 /** Argon2id cost presets benchmarked in the M0 spike. */
 export const BENCH_COSTS = [

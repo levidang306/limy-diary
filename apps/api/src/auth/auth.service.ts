@@ -23,7 +23,16 @@ export interface AuthResult {
   refreshToken: string;
 }
 
-type UserWithProviders = User & { oauthAccounts: { provider: 'GOOGLE' }[] };
+/** Relations every user DTO needs. Use this include wherever a user is loaded for a response. */
+export const USER_INCLUDE = {
+  oauthAccounts: { select: { provider: true } },
+  keys: { select: { userId: true } },
+} as const;
+
+type UserWithProviders = User & {
+  oauthAccounts: { provider: 'GOOGLE' }[];
+  keys: { userId: string } | null;
+};
 
 export function toUserDto(user: UserWithProviders): UserDto {
   return {
@@ -38,6 +47,7 @@ export function toUserDto(user: UserWithProviders): UserDto {
       ...(user.passwordHash ? (['PASSWORD'] as const) : []),
       ...user.oauthAccounts.map((a) => a.provider),
     ],
+    keysInitialized: user.keys !== null,
     createdAt: user.createdAt.toISOString(),
   };
 }
@@ -75,7 +85,7 @@ export class AuthService {
         displayName: input.displayName,
         passwordHash: await hashPassword(input.password),
       },
-      include: { oauthAccounts: { select: { provider: true } } },
+      include: USER_INCLUDE,
     });
     await this.sendVerification(user);
     return this.startSession(user, input.device);
@@ -87,7 +97,7 @@ export class AuthService {
 
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
-      include: { oauthAccounts: { select: { provider: true } } },
+      include: USER_INCLUDE,
     });
     // Always run a hash verification so response time doesn't reveal whether the account exists.
     const ok = await verifyPassword(user?.passwordHash ?? null, input.password);
@@ -111,7 +121,7 @@ export class AuthService {
     const identity = await this.google.verify(input.idToken);
     if (!identity || !identity.emailVerified) throw Errors.invalidGoogleToken();
 
-    const include = { oauthAccounts: { select: { provider: true } } } as const;
+    const include = USER_INCLUDE;
     const linked = await this.prisma.oAuthAccount.findUnique({
       where: {
         provider_providerAccountId: { provider: 'GOOGLE', providerAccountId: identity.sub },
@@ -158,7 +168,7 @@ export class AuthService {
     const rotated = await this.sessions.rotate(refreshToken);
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: rotated.userId },
-      include: { oauthAccounts: { select: { provider: true } } },
+      include: USER_INCLUDE,
     });
     return this.buildResult(user, rotated.sessionId, rotated.refreshToken);
   }

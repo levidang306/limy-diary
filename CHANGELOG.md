@@ -4,6 +4,12 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 2 (diary encryption keys)
+
+- `@limy/crypto`: X25519 identity keypair at setup, UMK verifier (proof of key knowledge), passphrase re-wrap, recovery-code regeneration, sealed boxes, passphrase strength assessment (EN + VI aware).
+- API: `GET/PUT/PATCH/DELETE /v1/keys` storing only wrapped blobs; changes require the UMK verifier; reset requires a recent sign-in; `keysInitialized` on `/v1/me`. 8 new e2e tests that round-trip real ciphertext.
+- App: "Lock your diary" onboarding with strength meter, recovery code card (copy / download), confirmation step; "Unlock your diary" on new devices (passphrase or recovery code, optional "remember on this browser"); Settings → Diary lock; reset when both secrets are lost. UMK kept in Keychain/Keystore (native) or encrypted in IndexedDB under a non-extractable key (web); wiped on sign-out.
+
 ### Added — Milestone 1 (authentication)
 
 - API: signup, login, Google ID-token sign-in, refresh-token rotation with reuse detection, logout, email verification, forgot/reset/change password, signed-in devices list with remote sign-out, `GET/PATCH /v1/me`.

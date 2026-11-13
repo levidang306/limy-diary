@@ -54,7 +54,11 @@ export default function ProfileScreen() {
           detail="Turn your memories into a PDF book"
           href="/profile/export"
         />
-        <Row title="Diary lock" detail="Passphrase & recovery code (Milestone 2)" />
+        <Row
+          title="Diary lock"
+          detail="Passphrase, recovery code, lock this device"
+          href="/profile/diary-lock"
+        />
         <Row title="Couple space" detail="Invite or manage your partner (Milestone 5)" />
       </Card>
       <Card style={{ paddingVertical: spacing.xs }}>

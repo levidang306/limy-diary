@@ -3,10 +3,10 @@ import { Body, Controller, Get, Patch } from '@nestjs/common';
 import type { z } from 'zod';
 
 import { type Actor, CurrentActor } from '../auth/actor.js';
-import { toUserDto } from '../auth/auth.service.js';
+import { toUserDto, USER_INCLUDE } from '../auth/auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-const include = { oauthAccounts: { select: { provider: true } } } as const;
+const include = USER_INCLUDE;
 
 @Controller('me')
 export class UsersController {

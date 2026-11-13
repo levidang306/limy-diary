@@ -19,6 +19,7 @@ import {
 
 import { api } from '@/lib/api';
 import { currentDevice } from '@/lib/device';
+import { keyStore } from '@/lib/key-store';
 import { tokenStore } from '@/lib/token-store';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -90,6 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // Signing out locally must always work, even offline.
     }
+    // Shared/borrowed devices: don't leave diary keys behind after signing out.
+    await keyStore.clearAll().catch(() => undefined);
     await api.clear();
   }, []);
 

@@ -38,6 +38,17 @@ export const Errors = {
     new ApiError(HttpStatus.UNAUTHORIZED, 'INVALID_GOOGLE_TOKEN', 'Google sign-in failed'),
   notFound: (what = 'Resource') =>
     new ApiError(HttpStatus.NOT_FOUND, 'NOT_FOUND', `${what} not found`),
+  keysNotSet: () =>
+    new ApiError(HttpStatus.NOT_FOUND, 'KEYS_NOT_SET', 'Diary keys have not been set up'),
+  keysExist: () => new ApiError(HttpStatus.CONFLICT, 'KEYS_EXIST', 'Diary keys are already set up'),
+  invalidKeyProof: () =>
+    new ApiError(
+      HttpStatus.FORBIDDEN,
+      'INVALID_KEY_PROOF',
+      'Unlock your diary on this device first',
+    ),
+  reauthRequired: () =>
+    new ApiError(HttpStatus.FORBIDDEN, 'REAUTH_REQUIRED', 'Please sign in again to do this'),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

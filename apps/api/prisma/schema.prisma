@@ -60,6 +60,7 @@ model User {
   oauthAccounts OAuthAccount[]
   sessions      Session[]
   authTokens    AuthToken[]
+  keys          UserKeys?
 }
 
 model OAuthAccount {
@@ -106,4 +107,29 @@ model AuthToken {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, type])
+}
+
+// ---- End-to-end encryption keys (M2) -------------------------------------------
+// Opaque blobs only: the server can't unwrap any of them (docs/ENCRYPTION.md §5).
+
+model UserKeys {
+  userId               String   @id @db.Uuid
+  suite                Int      @default(1)
+  umkVersion           Int      @default(1)
+  kdfSalt              Bytes
+  kdfOpsLimit          Int
+  kdfMemLimit          Int
+  /// AEAD(Argon2id(passphrase), UMK)
+  umkWrappedByPass     Bytes
+  /// AEAD(BLAKE2b(recovery code), UMK)
+  umkWrappedByRecovery Bytes
+  /// X25519 identity public key
+  publicKey            Bytes
+  /// AEAD(UMK, identity private key)
+  privateKeyWrapped    Bytes
+  /// SHA-256 of the client's UMK verifier; key changes must present the verifier.
+  umkVerifierHash      String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }

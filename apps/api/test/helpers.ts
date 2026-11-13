@@ -44,6 +44,7 @@ export interface TestContext {
     get: (url: string) => request.Test;
     post: (url: string) => request.Test;
     patch: (url: string) => request.Test;
+    put: (url: string) => request.Test;
     delete: (url: string) => request.Test;
   };
 }
@@ -82,6 +83,7 @@ export async function createTestApp(): Promise<TestContext> {
       get: (url: string) => wrap(request(server).get(url)),
       post: (url: string) => wrap(request(server).post(url)),
       patch: (url: string) => wrap(request(server).patch(url)),
+      put: (url: string) => wrap(request(server).put(url)),
       delete: (url: string) => wrap(request(server).delete(url)),
     };
   };
@@ -90,7 +92,7 @@ export async function createTestApp(): Promise<TestContext> {
 
 /** Wipe user data between test files (cascades to sessions, tokens, oauth accounts). */
 export async function resetDb(prisma: PrismaService): Promise<void> {
-  await prisma.$executeRawUnsafe('TRUNCATE "User", "AppConfig" CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE "User", "AppConfig" CASCADE'); // cascades to sessions, tokens, keys
 }
 
 let userCounter = 0;

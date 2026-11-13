@@ -10,6 +10,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/auth/auth-context';
+import { KeysProvider, useKeys } from '@/auth/keys-context';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -17,7 +18,9 @@ SplashScreen.preventAutoHideAsync();
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <RootNavigator />
+      <KeysProvider>
+        <RootNavigator />
+      </KeysProvider>
     </AuthProvider>
   );
 }
@@ -25,12 +28,13 @@ export default function RootLayout() {
 function RootNavigator() {
   const { scheme, c } = useTheme();
   const { status } = useAuth();
+  const { status: keys } = useKeys();
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_600SemiBold,
     BeVietnamPro_400Regular,
     BeVietnamPro_600SemiBold,
   });
-  const ready = (fontsLoaded || !!fontError) && status !== 'loading';
+  const ready = (fontsLoaded || !!fontError) && status !== 'loading' && keys !== 'checking';
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
@@ -51,6 +55,7 @@ function RootNavigator() {
     },
   };
   const signedIn = status === 'signedIn';
+  const unlocked = signedIn && keys === 'unlocked';
 
   return (
     <ThemeProvider value={navTheme}>
@@ -64,8 +69,15 @@ function RootNavigator() {
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="forgot-password" />
         </Stack.Protected>
-        {/* Signed in: the app. Anything else redirects to the first available group. */}
-        <Stack.Protected guard={signedIn}>
+        {/* Signed in, but the diary key isn't on this device yet (ENCRYPTION.md §6.1–6.2). */}
+        <Stack.Protected guard={signedIn && keys === 'needsSetup'}>
+          <Stack.Screen name="diary-setup" />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn && keys === 'locked'}>
+          <Stack.Screen name="unlock" />
+        </Stack.Protected>
+        {/* Signed in and unlocked: the app. */}
+        <Stack.Protected guard={unlocked}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="lab/crypto"

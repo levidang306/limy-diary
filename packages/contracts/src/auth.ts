@@ -91,6 +91,8 @@ export const userSchema = z.object({
   timezone: z.string(),
   hasPassword: z.boolean(),
   authProviders: z.array(z.enum(['PASSWORD', 'GOOGLE'])),
+  /** True once the diary passphrase & recovery code have been set up (M2). */
+  keysInitialized: z.boolean(),
   createdAt: z.iso.datetime(),
 });
 export type User = z.infer<typeof userSchema>;

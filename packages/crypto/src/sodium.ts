@@ -43,4 +43,13 @@ export interface Sodium {
   ): Uint8Array;
 
   crypto_generichash(hashLength: number, message: Uint8Array, key: Uint8Array | null): Uint8Array;
+
+  /** X25519 identity keys + anonymous sealed boxes (partner key hand-off, future device linking). */
+  crypto_box_keypair(): { publicKey: Uint8Array; privateKey: Uint8Array; keyType: string };
+  crypto_box_seal(message: Uint8Array, publicKey: Uint8Array): Uint8Array;
+  crypto_box_seal_open(
+    ciphertext: Uint8Array,
+    publicKey: Uint8Array,
+    privateKey: Uint8Array,
+  ): Uint8Array;
 }

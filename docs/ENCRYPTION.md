@@ -96,6 +96,12 @@ Primitives (libsodium, one library on all platforms):
 
 ## 6. Flows
 
+### 6.0 Implementation status (M2, 2026-11-13)
+
+Implemented: onboarding (§6.1) with a passphrase-strength check (≥ 10 chars, ~3 random words, not the email/login password, not a common phrase), recovery-code display + "type group 3" confirmation, unlock on a new device/browser with passphrase or recovery code (§6.2), passphrase change and recovery-code regeneration from Settings → Diary lock, "lock this device", reset when both secrets are lost (§6.4). The X25519 identity keypair is created at onboarding. Device storage: iOS/Android `expo-secure-store` (`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`); web IndexedDB, UMK encrypted under a non-extractable AES-GCM key, or memory-only when "Remember on this browser" is unticked. Signing out wipes every stored UMK on the device. On launch the stored UMK is checked by opening the identity key; a stale copy (keys reset elsewhere) is discarded.
+
+Not yet: partner-assisted recovery of shared memories (M5), UMK rotation, device-to-device linking.
+
 ### 6.1 Onboarding (new account)
 
 1. User signs up/logs in normally (email+password or Google). Auth never sees encryption material.

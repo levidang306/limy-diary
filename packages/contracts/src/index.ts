@@ -58,3 +58,4 @@ export const uuid = z.uuid();
 /** Calendar date YYYY-MM-DD (entry `occurredOn`). */
 export const isoDate = z.iso.date();
 export * from './auth.js';
+export * from './keys.js';

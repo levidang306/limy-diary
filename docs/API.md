@@ -44,14 +44,18 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 | POST   | `/me/push-devices`     | `{expoToken, platform}`                                                   |
 | DELETE | `/me/push-devices/:id` | –                                                                         |
 
-## Keys (E2EE blobs; server never interprets them)
+## Keys (implemented in M2 — E2EE blobs; the server never interprets them)
 
-| GET   | `/keys`            | own wrapped blobs (rate-limited: 10/h per account, used on new device unlock) |
-| ----- | ------------------ | ----------------------------------------------------------------------------- |
-| PUT   | `/keys`            | initial setup — only if none exist                                            |
-| PATCH | `/keys/passphrase` | `{kdfSalt, kdfOpsLimit, kdfMemLimit, umkWrappedByPass}`                       |
-| PATCH | `/keys/recovery`   | `{umkWrappedByRecovery}`                                                      |
-| POST  | `/keys/rotate`     | begin UMK rotation (batch re-wrap uploads via `/entries/rewrap`)              |
+| Method | Path               | Body / Notes                                                                                                                                                      |
+| ------ | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/keys`            | own blobs `{suite, umkVersion, kdf{salt,opsLimit,memLimit}, umkWrappedByPass, umkWrappedByRecovery, publicKey, privateKeyWrapped, updatedAt}`; 404 `KEYS_NOT_SET` |
+| PUT    | `/keys`            | first setup only (409 `KEYS_EXIST`, never overwrites); body = the above + `umkVerifier`; 10/h                                                                     |
+| PATCH  | `/keys/passphrase` | `{umkVerifier, kdf, umkWrappedByPass}`; 403 `INVALID_KEY_PROOF` without a valid verifier                                                                          |
+| PATCH  | `/keys/recovery`   | `{umkVerifier, umkWrappedByRecovery}`                                                                                                                             |
+| DELETE | `/keys`            | `{confirm: "RESET MY DIARY"}`; requires a sign-in on this session within 10 min (403 `REAUTH_REQUIRED`); 3/h                                                      |
+| POST   | `/keys/rotate`     | later: UMK rotation (batch re-wrap via `/entries/rewrap`)                                                                                                         |
+
+The **UMK verifier** is BLAKE2b-keyed(UMK, "limy:kdf:umk-verifier:v1"). The server stores only its SHA-256, so a stolen login session (without the UMK) cannot replace the user's key wraps. Blob sizes are validated exactly (wrapped key = 73 bytes, public key/verifier = 32, salt = 16). `GET /me` now includes `keysInitialized`.
 
 ## Couple space
 

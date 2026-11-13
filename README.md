@@ -2,7 +2,7 @@
 
 Limy is a private, end-to-end encrypted diary for couples: each partner keeps a personal diary, both share memories and photos in a common space, browse their timeline, and turn their journey into a PDF memory book.
 
-**Status:** Milestones 0 (foundation) and 1 (accounts & sign-in) done. Next: Milestone 2 — diary passphrase & encryption keys.
+**Status:** Milestones 0–2 done (foundation, accounts, diary encryption keys). Next: Milestone 3 — the personal diary.
 
 ## Platforms
 
