@@ -1,0 +1,10 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  react-native-libsodium: true
+minimumReleaseAgeExclude:
+  - expo@58.0.25
+  - prettier@3.10.1

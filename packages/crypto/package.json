@@ -1,0 +1,33 @@
+{
+  "name": "@limy/crypto",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Limy E2EE primitives. Platform-agnostic: callers inject a libsodium instance (react-native-libsodium in the app, libsodium-wrappers-sumo in Node/tests).",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./vectors": {
+      "types": "./dist/vectors.d.ts",
+      "default": "./dist/vectors.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run",
+    "bench": "pnpm build && node scripts/bench.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "libsodium-wrappers-sumo": "^0.8.4",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.0"
+  }
+}

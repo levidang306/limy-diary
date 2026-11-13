@@ -1,0 +1,20 @@
+// Limy database schema. Full target model: docs/DATABASE.md.
+// Models are added milestone by milestone (M1 adds users/sessions, M2 keys, …).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Runtime configuration & feature flags, managed from the admin dashboard (M9).
+model AppConfig {
+  key         String   @id
+  value       Json
+  updatedById String?  @db.Uuid
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}

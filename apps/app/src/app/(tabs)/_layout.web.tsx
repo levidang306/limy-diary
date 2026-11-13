@@ -1,0 +1,201 @@
+import { Link, Slot, usePathname, type Href } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useState } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { Text } from '@/components/text';
+import { breakpoints, radii, spacing, useTheme } from '@/theme';
+
+type Item = { href: Href; label: string; icon: string; match: (p: string) => boolean };
+
+/** Web navigation (PRD §6): Home · My Diary · Our Diary · Memories · Export · Settings. */
+const ITEMS: Item[] = [
+  { href: '/', label: 'Home', icon: 'home', match: (p) => p === '/' },
+  { href: '/diary', label: 'My Diary', icon: 'menu_book', match: (p) => p === '/diary' },
+  {
+    href: '/diary/our',
+    label: 'Our Diary',
+    icon: 'favorite',
+    match: (p) => p.startsWith('/diary/our'),
+  },
+  {
+    href: '/memories',
+    label: 'Memories',
+    icon: 'photo_library',
+    match: (p) => p.startsWith('/memories'),
+  },
+  {
+    href: '/profile/export',
+    label: 'Export',
+    icon: 'auto_stories',
+    match: (p) => p.startsWith('/profile/export'),
+  },
+  { href: '/profile', label: 'Settings', icon: 'settings', match: (p) => p === '/profile' },
+];
+
+/** Narrow web (phone browsers) mirrors the mobile tab bar. */
+const MOBILE_ITEMS: Item[] = [
+  ITEMS[0]!,
+  { href: '/diary', label: 'Diary', icon: 'menu_book', match: (p) => p.startsWith('/diary') },
+  { href: '/create', label: 'Write', icon: 'add_circle', match: (p) => p === '/create' },
+  ITEMS[3]!,
+  {
+    href: '/profile',
+    label: 'Profile',
+    icon: 'account_circle',
+    match: (p) => p.startsWith('/profile'),
+  },
+];
+
+export default function WebTabsLayout() {
+  const { width } = useWindowDimensions();
+  const { c } = useTheme();
+  const pathname = usePathname();
+  const wide = width >= breakpoints.tablet;
+
+  if (!wide) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.background }}>
+        <View style={{ flex: 1 }}>
+          <Slot />
+        </View>
+        <View
+          style={[styles.bottomBar, { backgroundColor: c.tabBar, borderTopColor: c.border }]}
+          accessibilityRole="tablist"
+        >
+          {MOBILE_ITEMS.map((item) => {
+            const active = item.match(pathname);
+            return (
+              <Link key={item.label} href={item.href} asChild>
+                <Pressable
+                  style={{ flex: 1 }}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                >
+                  <View style={styles.bottomItem}>
+                    <SymbolView
+                      name={{ web: item.icon } as never}
+                      size={24}
+                      tintColor={active ? c.primary : c.textMuted}
+                    />
+                    <Text variant="label" color={active ? 'primary' : 'textMuted'}>
+                      {item.label}
+                    </Text>
+                  </View>
+                </Pressable>
+              </Link>
+            );
+          })}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.row, { backgroundColor: c.background }]}>
+      <View
+        style={[styles.sidebar, { backgroundColor: c.surface, borderRightColor: c.border }]}
+        accessibilityRole="navigation"
+      >
+        <Text variant="title" style={styles.brand}>
+          Limy
+        </Text>
+        <Text
+          variant="caption"
+          color="textMuted"
+          style={{ marginBottom: spacing.xl, paddingHorizontal: spacing.md }}
+        >
+          a little diary for two
+        </Text>
+        <Link href="/create" asChild>
+          <Pressable accessibilityRole="link" style={styles.writeWrap}>
+            <View style={[styles.write, { backgroundColor: c.primary }]}>
+              <SymbolView name={{ web: 'edit' } as never} size={18} tintColor={c.textInverse} />
+              <Text variant="bodyStrong" style={{ color: c.textInverse }}>
+                Write
+              </Text>
+            </View>
+          </Pressable>
+        </Link>
+        {ITEMS.map((item) => (
+          <SidebarItem key={item.label} item={item} active={item.match(pathname)} />
+        ))}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Slot />
+      </View>
+    </View>
+  );
+}
+
+/** `Link asChild` drops Pressable's function styles on web, so layout lives on an inner View. */
+function SidebarItem({ item, active }: { item: Item; active: boolean }) {
+  const { c } = useTheme();
+  const [hovered, setHovered] = useState(false);
+  return (
+    <Link href={item.href} asChild>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityState={{ selected: active }}
+        onHoverIn={() => setHovered(true)}
+        onHoverOut={() => setHovered(false)}
+      >
+        <View
+          style={[
+            styles.navItem,
+            active
+              ? { backgroundColor: c.primarySoft }
+              : hovered
+                ? { backgroundColor: c.surfaceMuted }
+                : null,
+          ]}
+        >
+          <SymbolView
+            name={{ web: item.icon } as never}
+            size={20}
+            tintColor={active ? c.primary : c.textMuted}
+          />
+          <Text variant={active ? 'bodyStrong' : 'body'} color={active ? 'text' : 'textMuted'}>
+            {item.label}
+          </Text>
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
+const styles = StyleSheet.create({
+  row: { flex: 1, flexDirection: 'row' },
+  sidebar: {
+    width: 248,
+    paddingVertical: spacing.xl,
+    paddingHorizontal: spacing.md,
+    borderRightWidth: StyleSheet.hairlineWidth,
+    gap: spacing.xs,
+  },
+  brand: { paddingHorizontal: spacing.md },
+  writeWrap: { marginBottom: spacing.lg },
+  write: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    borderRadius: radii.pill,
+  },
+  navItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.md,
+  },
+  bottomBar: {
+    flexDirection: 'row',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingBottom: spacing.sm,
+    paddingTop: spacing.xs,
+  },
+  bottomItem: { flex: 1, alignItems: 'center', paddingVertical: spacing.xs, gap: 2 },
+});

@@ -1,0 +1,121 @@
+# Limy – API Specification (v1, draft)
+
+Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod schemas in `@limy/contracts` (source of truth; OpenAPI generated at `/v1/docs` in non-production).
+
+## Conventions
+
+- Auth: `Authorization: Bearer <accessToken>` (JWT, 15 min, `aud=limy-app`). Admin API uses `aud=limy-admin` and is mounted at `/v1/admin/*`; user tokens are rejected there and vice-versa.
+- Refresh: mobile sends refresh token in body; web uses an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/v1/auth/refresh`.
+- Binary fields (sealed ciphertext blobs — nonce included, wrapped keys, salts) are **base64url** strings without padding.
+- Pagination: `?limit=30&cursor=<opaque>` → `{ items, nextCursor }`.
+- Errors: `{ "error": { "code": "ENTRY_NOT_FOUND", "message": "…", "requestId": "…" } }`. Unauthorized access to another user's resource returns **404**, not 403 (no existence oracle).
+- Idempotency: `Idempotency-Key` header accepted on POST create endpoints (stored 24 h) so retries on flaky mobile networks don't duplicate entries.
+- Optimistic concurrency: updates send `revision`; mismatch → `409 REVISION_CONFLICT`.
+- Rate limits returned via `RateLimit-*` headers; `429` on breach.
+
+## Auth
+
+| Method | Path                        | Body / Notes                                                                |
+| ------ | --------------------------- | --------------------------------------------------------------------------- |
+| POST   | `/auth/signup`              | `{email, password, displayName}` → sends verification email; returns tokens |
+| POST   | `/auth/login`               | `{email, password, device}` → `{accessToken, refreshToken?, user}`          |
+| POST   | `/auth/google`              | `{idToken, device}` → login or signup                                       |
+| POST   | `/auth/refresh`             | rotates refresh token; reuse of an old token revokes the whole family       |
+| POST   | `/auth/logout`              | revokes current session                                                     |
+| POST   | `/auth/verify-email`        | `{token}`                                                                   |
+| POST   | `/auth/resend-verification` | –                                                                           |
+| POST   | `/auth/password/forgot`     | `{email}` → always 202 (no account enumeration)                             |
+| POST   | `/auth/password/reset`      | `{token, newPassword}` → revokes all sessions                               |
+| POST   | `/auth/password/change`     | `{currentPassword, newPassword}`                                            |
+| GET    | `/auth/sessions`            | list devices                                                                |
+| DELETE | `/auth/sessions/:id`        | revoke a device                                                             |
+
+## Me / Profile
+
+| GET    | `/me`                  | profile, couple summary, `keysInitialized` flag                             |
+| ------ | ---------------------- | --------------------------------------------------------------------------- |
+| PATCH  | `/me`                  | `{displayName?, locale?, timezone?}`                                        |
+| POST   | `/me/avatar`           | returns presigned upload for avatar (non-E2EE, server re-encodes to 256 px) |
+| DELETE | `/me`                  | starts 30-day deletion (requires recent login)                              |
+| POST   | `/me/push-devices`     | `{expoToken, platform}`                                                     |
+| DELETE | `/me/push-devices/:id` | –                                                                           |
+
+## Keys (E2EE blobs; server never interprets them)
+
+| GET   | `/keys`            | own wrapped blobs (rate-limited: 10/h per account, used on new device unlock) |
+| ----- | ------------------ | ----------------------------------------------------------------------------- |
+| PUT   | `/keys`            | initial setup — only if none exist                                            |
+| PATCH | `/keys/passphrase` | `{kdfSalt, kdfOpsLimit, kdfMemLimit, umkWrappedByPass}`                       |
+| PATCH | `/keys/recovery`   | `{umkWrappedByRecovery}`                                                      |
+| POST  | `/keys/rotate`     | begin UMK rotation (batch re-wrap uploads via `/entries/rewrap`)              |
+
+## Couple space
+
+| POST   | `/couples`                     | `{wrappedCsk, profileCipher}` → creates space with caller as OWNER (fails if caller already in a space)                               |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/couples/current`             | space, members (id, displayName, avatar, joinedAt), own `wrappedCsk`, `profileCipher`                                                 |
+| PATCH  | `/couples/current/profile`     | `{profileCipher, cskVersion}`                                                                                                         |
+| POST   | `/couples/current/invites`     | `{lookupId, kdfSalt, wrappedCsk}` → `{inviteId, expiresAt}`                                                                           |
+| DELETE | `/couples/current/invites/:id` | revoke                                                                                                                                |
+| GET    | `/invites/:lookupId`           | public-ish (auth required): inviter name/avatar, expiry, `kdfSalt`, `wrappedCsk` (lookups rate-limited; 5 failed accepts lock invite) |
+| POST   | `/invites/:lookupId/accept`    | `{wrappedCsk (re-wrapped by own UMK)}`                                                                                                |
+| POST   | `/invites/:lookupId/decline`   | –                                                                                                                                     |
+| POST   | `/couples/current/leave`       | `{confirm: "LEAVE"}`                                                                                                                  |
+| POST   | `/couples/current/rotate-key`  | `{newCskVersion, memberWrappedCsk, rewraps:[{entryId, wrappedDek}]}` (paged)                                                          |
+
+## Entries
+
+| GET | `/entries` | `?scope=personal|shared|all&status=draft|published&from&to&cursor&limit` → metadata + ciphertext + media refs |
+|---|---|---|
+| GET | `/entries/:id` | single entry incl. comments & reactions |
+| POST | `/entries` | `{scope, coupleSpaceId?, status, occurredOn, ciphertext, wrappedDek, wrapKeyVersion, mediaIds[]}` |
+| PATCH | `/entries/:id` | same fields + `revision` (author only) |
+| DELETE | `/entries/:id` | soft delete (author only) |
+| POST | `/entries/:id/share` | `{coupleSpaceId, wrappedDek, wrapKeyVersion}` personal → shared (author only, explicit) |
+| POST | `/entries/:id/unshare` | `{wrappedDek, wrapKeyVersion}` shared → personal (author only) |
+| POST | `/entries/rewrap` | batch `[{id, wrappedDek, wrapKeyVersion}]` for key rotation |
+| GET | `/timeline/summary` | `?granularity=month|year&scope` → `[{period, count, coverMediaId}]` |
+
+## Media
+
+| POST | `/media/uploads`      | `{files:[{byteSize, thumbSize}]}` → `[{mediaId, putUrl, thumbPutUrl, expiresAt}]` (quota checked; max 20 MB/file ciphertext, 10 files/entry) |
+| ---- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST | `/media/:id/complete` | API HEADs the objects, verifies size, marks READY                                                                                            |
+| GET  | `/media/:id/url`      | `?variant=full                                                                                                                               | thumb` → short-lived signed GET (authz = parent entry read) |
+
+## Social
+
+| PUT    | `/entries/:id/reactions/:kind` | idempotent add         |
+| ------ | ------------------------------ | ---------------------- |
+| DELETE | `/entries/:id/reactions/:kind` | remove own             |
+| POST   | `/entries/:id/comments`        | `{ciphertext}`         |
+| PATCH  | `/comments/:id`                | author                 |
+| DELETE | `/comments/:id`                | author or entry author |
+
+## Reports
+
+| POST | `/reports` | `{targetType, targetId?, reason, details?}` (details = consented plaintext) |
+| ---- | ---------- | --------------------------------------------------------------------------- |
+
+## Health
+
+`GET /health/live`, `GET /health/ready` (DB + R2 reachable), `GET /version`.
+
+## Admin API (`/v1/admin`, separate auth realm, all mutations audited)
+
+| POST    | `/admin/auth/login`                           | `{email, password, totp}`                                           |
+| ------- | --------------------------------------------- | ------------------------------------------------------------------- |
+| GET     | `/admin/users`                                | search by email/id, filter status; returns metadata only            |
+| GET     | `/admin/users/:id`                            | metadata, sessions count, storage, entry counts by scope, couple id |
+| POST    | `/admin/users/:id/suspend` / `/reactivate`    | `{reason}`                                                          |
+| DELETE  | `/admin/users/:id`                            | SUPER_ADMIN; schedules deletion                                     |
+| GET     | `/admin/couples/:id`                          | members, created, counts                                            |
+| GET     | `/admin/reports` · PATCH `/admin/reports/:id` | triage                                                              |
+| GET     | `/admin/stats/overview`                       | signups, DAU/WAU/MAU, entries/day, couples formed, storage totals   |
+| GET     | `/admin/stats/storage`                        | top users by bytes, growth                                          |
+| GET     | `/admin/system`                               | version, uptime, DB size, error rate (from logs/Sentry API)         |
+| GET/PUT | `/admin/config/:key`                          | feature flags, quotas, min app version                              |
+| GET     | `/admin/audit-log`                            | SUPER_ADMIN                                                         |
+| CRUD    | `/admin/admins`                               | SUPER_ADMIN                                                         |
+
+No admin route returns `ciphertext`, `wrapped*`, `kdf*`, `profileCipher` or comment bodies. A contract test asserts this by scanning admin response schemas for forbidden field names.

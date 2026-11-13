@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "limy-dev",
+      "credentials": [{ "accessKey": "limy_dev_access_key", "secretKey": "limy_dev_secret_key" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

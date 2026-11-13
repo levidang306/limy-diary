@@ -1,0 +1,70 @@
+# Limy — a little diary for two
+
+Limy is a private, end-to-end encrypted diary for couples: each partner keeps a personal diary, both share memories and photos in a common space, browse their timeline, and turn their journey into a PDF memory book.
+
+**Status:** Milestone 0 (foundation + crypto spike) done. Nothing user-facing works yet; next is Milestone 1 (authentication).
+
+## Platforms
+
+- iOS, Android and web user app — one Expo (React Native) universal codebase
+- Admin dashboard — Vite + React SPA (separate deployment)
+- API — NestJS modular monolith, PostgreSQL, Prisma, Cloudflare R2
+
+## Documentation
+
+| Doc                                        | What it covers                                                  |
+| ------------------------------------------ | --------------------------------------------------------------- |
+| [PRD](docs/PRD.md)                         | MVP scope, user stories, flows, success metrics, open decisions |
+| [Architecture](docs/ARCHITECTURE.md)       | Stack choices & trade-offs, repo layout, modules                |
+| [Encryption](docs/ENCRYPTION.md)           | Threat model, E2EE design, key hierarchy, honest claims policy  |
+| [Security](docs/SECURITY.md)               | Auth, authz, OWASP mapping, logging, backups, testing           |
+| [Database](docs/DATABASE.md)               | Prisma schema & permission model                                |
+| [API](docs/API.md)                         | REST endpoints (v1)                                             |
+| [Deployment](docs/DEPLOYMENT.md)           | Topology, environments, cost estimates                          |
+| [Roadmap](docs/DEVELOPMENT_ROADMAP.md)     | Milestones M0–M10, validation plan                              |
+| [Market research](docs/MARKET_RESEARCH.md) | Competitors, user needs, feature prioritisation, monetisation   |
+| [Changelog](CHANGELOG.md)                  | Release notes                                                   |
+
+## Repository
+
+| Path                 | What                                                                       |
+| -------------------- | -------------------------------------------------------------------------- |
+| `apps/app`           | Expo app for iOS, Android and web (Expo Router, native tabs / web sidebar) |
+| `apps/api`           | NestJS 12 API — Prisma 7, PostgreSQL, health endpoints, structured logging |
+| `apps/admin`         | Admin dashboard (Vite + React SPA)                                         |
+| `packages/crypto`    | E2EE primitives on libsodium + cross-platform known-answer test vectors    |
+| `packages/contracts` | Zod schemas shared by API and clients                                      |
+| `packages/design`    | Design tokens (colours, type, spacing, moods)                              |
+| `infra`              | Local services: Postgres, SeaweedFS (S3, stands in for R2), Mailpit        |
+
+## Getting started
+
+Requirements: Node 24, pnpm 12, Docker.
+
+```bash
+pnpm install
+pnpm db:up                                   # Postgres :5432, S3 :8333, Mailpit UI :8025
+cp apps/api/.env.example apps/api/.env
+pnpm --filter @limy/api db:deploy            # apply migrations
+pnpm --filter @limy/design --filter @limy/contracts --filter @limy/crypto build
+```
+
+Run each in its own terminal:
+
+```bash
+pnpm --filter @limy/api dev                  # http://localhost:4000/v1/health/ready
+pnpm --filter @limy/app exec expo start      # press w for web (http://localhost:8081), i / a for simulators
+pnpm --filter @limy/admin dev                # http://localhost:5173
+```
+
+The app uses a native module (`react-native-libsodium`), so on iOS/Android it needs a development build (`npx expo run:ios` / `run:android`, or `eas build --profile development`) — Expo Go will not work.
+
+### Checks
+
+```bash
+pnpm typecheck && pnpm lint && pnpm test     # what CI runs (plus e2e + build)
+pnpm --filter @limy/api test:e2e             # API against the limy_test database
+pnpm --filter @limy/crypto bench             # Argon2id timings on this machine
+```
+
+In dev builds, **Profile → Crypto lab** runs the crypto test vectors and the Argon2id benchmark on the device itself.
