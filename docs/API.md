@@ -90,12 +90,15 @@ The **UMK verifier** is BLAKE2b-keyed(UMK, "limy:kdf:umk-verifier:v1"). The serv
 
 Another user's entry is always **404** (never 403). Resetting diary keys (`DELETE /keys`) deletes the personal entries they protected.
 
-## Media
+## Media (implemented in M4)
 
-| POST | `/media/uploads`      | `{files:[{byteSize, thumbSize}]}` → `[{mediaId, putUrl, thumbPutUrl, expiresAt}]` (quota checked; max 20 MB/file ciphertext, 10 files/entry) |
-| ---- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| POST | `/media/:id/complete` | API HEADs the objects, verifies size, marks READY                                                                                            |
-| GET  | `/media/:id/url`      | `?variant=full                                                                                                                               | thumb` → short-lived signed GET (authz = parent entry read) |
+| Method | Path                  | Body / Notes                                                                                                                                                                                                                      |
+| ------ | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/media/uploads`      | `{items: [{id (client UUID), byteSize, thumbSize}]}` (1–10) → `{items: [{id, putUrl, thumbPutUrl, expiresAt}]}`; PUT URLs are signed for the exact `Content-Length` and live 10 min; 413 `QUOTA_EXCEEDED` (pending uploads count) |
+| POST   | `/media/:id/complete` | 204 once both objects exist with the declared sizes; 409 `UPLOAD_INCOMPLETE` otherwise; idempotent                                                                                                                                |
+| GET    | `/me/storage`         | `{usedBytes, quotaBytes}`                                                                                                                                                                                                         |
+
+Photos are attached through entries: `mediaIds` (display order) on `POST /entries` and `PATCH /entries/:id` (replaces the set). Only your own READY, unattached photos can be attached (422 `INVALID_MEDIA`). Entries return `media: [{id, position, byteSize, url, thumbUrl, expiresAt}]` with 15-minute signed GET URLs to the **ciphertext**. Unattached uploads and photos removed from an entry are deleted after 24 h; purging an entry deletes its photos immediately.
 
 ## Social
 

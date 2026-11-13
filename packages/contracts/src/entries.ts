@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { wrappedKeySchema } from './keys.js';
+import { entryMediaSchema, mediaIdsSchema, payloadMediaSchema } from './media.js';
 
 export const entryScopeSchema = z.enum(['PERSONAL', 'SHARED']);
 export const entryStatusSchema = z.enum(['DRAFT', 'PUBLISHED']);
@@ -32,6 +33,8 @@ export const createEntryRequestSchema = z.strictObject({
   ciphertext,
   wrappedDek: wrappedKeySchema,
   wrapKeyVersion: z.number().int().min(1),
+  /** Uploaded (READY) photos to attach, in display order. */
+  mediaIds: mediaIdsSchema.default([]),
 });
 export type CreateEntryRequest = z.infer<typeof createEntryRequestSchema>;
 
@@ -42,9 +45,15 @@ export const updateEntryRequestSchema = z
     status: entryStatusSchema.optional(),
     occurredOn: dateOnly.optional(),
     ciphertext: ciphertext.optional(),
+    /** Replaces the attached photos (order = display order). Omit to leave them unchanged. */
+    mediaIds: mediaIdsSchema.optional(),
   })
   .refine(
-    (v) => v.status !== undefined || v.occurredOn !== undefined || v.ciphertext !== undefined,
+    (v) =>
+      v.status !== undefined ||
+      v.occurredOn !== undefined ||
+      v.ciphertext !== undefined ||
+      v.mediaIds !== undefined,
     'Nothing to update',
   );
 export type UpdateEntryRequest = z.infer<typeof updateEntryRequestSchema>;
@@ -62,6 +71,7 @@ export const entrySchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   deletedAt: z.iso.datetime().nullable(),
+  media: z.array(entryMediaSchema),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -105,5 +115,7 @@ export const entryPayloadSchema = z.object({
   title: z.string().max(200).optional(),
   body: z.string().max(100_000),
   mood: moodSchema.optional(),
+  /** Photos in display order; ids match the entry's `media`. */
+  media: z.array(payloadMediaSchema).max(10).optional(),
 });
 export type EntryPayload = z.infer<typeof entryPayloadSchema>;

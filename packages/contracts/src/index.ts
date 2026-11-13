@@ -60,3 +60,4 @@ export const isoDate = z.iso.date();
 export * from './auth.js';
 export * from './keys.js';
 export * from './entries.js';
+export * from './media.js';

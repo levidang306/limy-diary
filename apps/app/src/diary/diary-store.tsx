@@ -4,6 +4,7 @@ import {
   entryPayloadSchema,
   entrySchema,
   type Entry,
+  type EntryMedia,
   type EntryListResponse,
   type EntryPayload,
   type EntryStatus,
@@ -39,6 +40,8 @@ export interface DiaryEntry {
   deletedAt: string | null;
   payload: EntryPayload | null; // null = could not be decrypted
   dek: Uint8Array | null;
+  /** Attached photos with short-lived signed URLs to their ciphertext (display order). */
+  media: EntryMedia[];
 }
 
 /** An unsent edit kept on this device (sealed with the UMK — never plaintext on disk). */
@@ -48,6 +51,8 @@ export interface LocalDraft {
   baseRevision: number | null;
   occurredOn: string;
   payload: EntryPayload;
+  /** base64url DEK for entries not on the server yet — their photos are already encrypted with it. */
+  dek?: string;
   savedAt: string;
 }
 
@@ -80,6 +85,9 @@ interface DiaryContextValue {
     payload: EntryPayload;
     occurredOn: string;
     status: EntryStatus;
+    /** Required for a new entry that already has photos encrypted under this DEK. */
+    dek?: Uint8Array;
+    mediaIds?: string[];
   }) => Promise<DiaryEntry>;
   remove: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
@@ -142,6 +150,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         deletedAt: e.deletedAt,
         payload,
         dek,
+        media: e.media,
       };
       cache.current.set(e.id, entry);
       return entry;
@@ -229,6 +238,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       payload: EntryPayload;
       occurredOn: string;
       status: EntryStatus;
+      dek?: Uint8Array;
+      mediaIds?: string[];
     }) => {
       const { c, umk: key } = await ready();
       const existing = cache.current.get(input.id);
@@ -242,11 +253,12 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
             status: input.status,
             occurredOn: input.occurredOn,
             ciphertext: c.toB64(c.sealJson(existing.dek, payload, entryCtx(input.id))),
+            ...(input.mediaIds ? { mediaIds: input.mediaIds } : {}),
           },
           schema: entrySchema,
         });
       } else {
-        const dek = c.randomKey();
+        const dek = input.dek ?? c.randomKey();
         saved = await api.request('POST', '/v1/entries', {
           body: {
             id: input.id,
@@ -256,6 +268,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
             ciphertext: c.toB64(c.sealJson(dek, payload, entryCtx(input.id))),
             wrappedDek: c.toB64(c.wrapKey(key, dek, dekCtx(input.id, 1))),
             wrapKeyVersion: 1,
+            mediaIds: input.mediaIds ?? [],
           },
           schema: entrySchema,
         });

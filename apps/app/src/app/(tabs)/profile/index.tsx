@@ -1,5 +1,6 @@
 import { router, type Href } from 'expo-router';
-import { useState } from 'react';
+import { storageUsageSchema, type StorageUsage } from '@limy/contracts';
+import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
@@ -8,6 +9,7 @@ import { Card } from '@/components/card';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { VerifyEmailBanner } from '@/components/verify-email-banner';
+import { api } from '@/lib/api';
 import { spacing, useTheme } from '@/theme';
 
 const LABS_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_ENABLE_LABS === '1';
@@ -39,7 +41,22 @@ function Row({ title, detail, href }: { title: string; detail: string; href?: Hr
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
+  const [storage, setStorage] = useState<StorageUsage | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    api.request('GET', '/v1/me/storage', { schema: storageUsageSchema }).then(
+      (s) => !cancelled && setStorage(s),
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   if (!user) return null;
+  const mb = (b: number) =>
+    b >= 1024 ** 3
+      ? `${(b / 1024 ** 3).toFixed(1)} GB`
+      : `${Math.max(0.1, b / 1024 ** 2).toFixed(1)} MB`;
 
   return (
     <Screen title={Platform.OS === 'web' ? 'Settings' : 'Profile'}>
@@ -60,6 +77,14 @@ export default function ProfileScreen() {
           href="/profile/diary-lock"
         />
         <Row title="Couple space" detail="Invite or manage your partner (Milestone 5)" />
+        <Row
+          title="Photo storage"
+          detail={
+            storage
+              ? `${mb(storage.usedBytes)} of ${mb(storage.quotaBytes)} used · encrypted`
+              : 'Checking…'
+          }
+        />
       </Card>
       <Card style={{ paddingVertical: spacing.xs }}>
         <Row

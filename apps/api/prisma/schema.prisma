@@ -62,6 +62,7 @@ model User {
   authTokens    AuthToken[]
   keys          UserKeys?
   entries       Entry[]
+  media         Media[]
 }
 
 model OAuthAccount {
@@ -168,7 +169,38 @@ model Entry {
   /// Soft delete ("Recently deleted"); purged after 30 days.
   deletedAt      DateTime?
   author         User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media          Media[]
 
   @@index([authorId, scope, status, occurredOn(sort: Desc), id(sort: Desc)])
   @@index([deletedAt])
+}
+
+// ---- Encrypted photos (M4) -------------------------------------------------------
+// Objects in R2/S3 are opaque ciphertext under random keys (no user ids, no dates in key names).
+
+enum MediaStatus {
+  PENDING
+  READY
+}
+
+model Media {
+  /// Client-generated UUID (bound into the ciphertext's associated data).
+  id        String      @id @db.Uuid
+  ownerId   String      @db.Uuid
+  /// Null while uploading, or after the entry was purged (the sweeper then deletes the objects).
+  entryId   String?     @db.Uuid
+  objectKey String      @unique
+  thumbKey  String      @unique
+  byteSize  Int
+  thumbSize Int
+  status    MediaStatus @default(PENDING)
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+  readyAt   DateTime?
+  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entry     Entry?      @relation(fields: [entryId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, status])
+  @@index([entryId, position])
+  @@index([entryId, createdAt])
 }

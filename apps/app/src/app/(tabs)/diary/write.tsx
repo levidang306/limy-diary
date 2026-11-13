@@ -1,8 +1,14 @@
-import type { EntryPayload } from '@limy/contracts';
+import {
+  MAX_MEDIA_PER_ENTRY,
+  type EntryMedia,
+  type EntryPayload,
+  type PayloadMedia,
+} from '@limy/contracts';
 import type { MoodId } from '@limy/design';
+import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
@@ -10,11 +16,24 @@ import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
 import { MoodPicker } from '@/components/mood-picker';
 import { Notice } from '@/components/notice';
+import { EncryptedImage } from '@/components/photo-thumb';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useDiary } from '@/diary/diary-store';
 import { ApiError } from '@/lib/api';
+import { getCrypto } from '@/lib/crypto';
 import { formatDay, fromDay, today } from '@/lib/dates';
+import {
+  pickFromLibrary,
+  previewUri,
+  processPhoto,
+  sealPhoto,
+  takePhoto,
+  uploadSealed,
+  type PickedPhoto,
+  type SealedPhoto,
+} from '@/lib/photos';
+import { uuidv7 } from '@/lib/uuid';
 import { fonts, radii, spacing, typeScale, useTheme } from '@/theme';
 
 const AUTOSAVE_MS = 700;
@@ -25,9 +44,26 @@ type Notice_ = {
   action?: { label: string; run: () => void };
 };
 
+/** A photo in the editor: already on the server, or being processed/uploaded from this device. */
+interface EditorPhoto {
+  id: string;
+  w: number;
+  h: number;
+  state: 'processing' | 'uploading' | 'ready' | 'error';
+  progress: number;
+  /** Local preview (new photos) … */
+  preview?: string;
+  /** … or signed URLs (photos already attached on the server). */
+  remote?: EntryMedia;
+  /** Kept in memory so a failed upload can be retried without re-processing. */
+  sealed?: SealedPhoto;
+  error?: string;
+}
+
 /**
  * Write or edit a personal entry. Every change is autosaved to this device (sealed with the diary key)
- * so nothing is lost offline or on a crash; "Save" uploads it encrypted.
+ * so nothing is lost offline or on a crash; "Save" uploads it encrypted. Photos are resized, stripped of
+ * EXIF, encrypted with a key derived from this entry's key and uploaded straight to storage.
  */
 export default function WriteEntry() {
   const params = useLocalSearchParams<{ id?: string; date?: string }>();
@@ -36,10 +72,12 @@ export default function WriteEntry() {
   const diary = useDiary();
 
   const [id, setId] = useState<string | null>(params.id ?? null);
+  const [dek, setDek] = useState<Uint8Array | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [mood, setMood] = useState<MoodId | undefined>();
+  const [photos, setPhotos] = useState<EditorPhoto[]>([]);
   const [occurredOn, setOccurredOn] = useState(params.date ?? today());
   const [pickingDate, setPickingDate] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
@@ -56,23 +94,37 @@ export default function WriteEntry() {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const crypto = await getCrypto();
       const entryId = params.id ?? (await diary.newEntryId());
       const local = params.id ? await diary.loadLocalDraft(entryId) : null;
       let server = params.id ? diary.get(entryId) : undefined;
-      if (params.id && !server) {
+      if (params.id) {
         try {
-          server = await diary.fetchEntry(entryId);
+          server = await diary.fetchEntry(entryId); // fresh signed photo URLs + latest revision
         } catch {
           // Not on the server yet (offline-only draft) — fine.
         }
       }
       if (cancelled) return;
       isExisting.current = !!server;
+      // The entry key: the server copy's, the unsent draft's, or a new one (photos are encrypted with it).
+      setDek(server?.dek ?? (local?.dek ? crypto.fromB64(local.dek) : crypto.randomKey()));
       const source = local?.payload ?? server?.payload;
       if (source) {
         setTitle(source.title ?? '');
         setBody(source.body);
         setMood(source.mood);
+        const remote = new Map((server?.media ?? []).map((m) => [m.id, m]));
+        setPhotos(
+          (source.media ?? []).map((m) => ({
+            id: m.id,
+            w: m.w,
+            h: m.h,
+            state: 'ready' as const,
+            progress: 1,
+            remote: remote.get(m.id),
+          })),
+        );
       }
       const day = local?.occurredOn ?? server?.occurredOn;
       if (day) {
@@ -96,32 +148,41 @@ export default function WriteEntry() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once per route id
   }, [params.id]);
 
-  const payload = useCallback(
-    (): EntryPayload => ({
+  const payload = useCallback((): EntryPayload => {
+    const media: PayloadMedia[] = photos
+      .filter((p) => p.state === 'ready')
+      .map((p) => ({ id: p.id, w: p.w, h: p.h }));
+    return {
       v: 1,
       ...(title.trim() ? { title: title.trim() } : {}),
       body,
       ...(mood ? { mood } : {}),
-    }),
-    [title, body, mood],
-  );
+      ...(media.length ? { media } : {}),
+    };
+  }, [title, body, mood, photos]);
+
+  const saveLocally = useCallback(async () => {
+    if (!id || !dek) return;
+    const crypto = await getCrypto();
+    await diary.saveLocalDraft({
+      id,
+      baseRevision: diary.get(id)?.revision ?? null,
+      occurredOn,
+      payload: payload(),
+      ...(isExisting.current ? {} : { dek: crypto.toB64(dek) }),
+    });
+  }, [id, dek, occurredOn, payload, diary]);
 
   // Debounced local autosave.
   useEffect(() => {
     if (!loaded || !id || !dirty.current) return;
     const t = setTimeout(() => {
-      diary
-        .saveLocalDraft({
-          id,
-          baseRevision: diary.get(id)?.revision ?? null,
-          occurredOn,
-          payload: payload(),
-        })
+      saveLocally()
         .then(() => setSavedLocallyAt(new Date()))
         .catch(() => undefined);
     }, AUTOSAVE_MS);
     return () => clearTimeout(t);
-  }, [title, body, mood, occurredOn, loaded, id, payload, diary]);
+  }, [title, body, mood, occurredOn, photos, loaded, id, saveLocally]);
 
   const edit =
     <T,>(setter: (v: T) => void) =>
@@ -130,34 +191,127 @@ export default function WriteEntry() {
       setter(v);
     };
 
+  const updatePhoto = (pid: string, patch: Partial<EditorPhoto>) =>
+    setPhotos((list) => list.map((p) => (p.id === pid ? { ...p, ...patch } : p)));
+
+  async function upload(photo: EditorPhoto, sealed: SealedPhoto) {
+    updatePhoto(photo.id, { state: 'uploading', progress: 0, sealed, error: undefined });
+    try {
+      await uploadSealed(sealed, (f) => updatePhoto(photo.id, { progress: f }));
+      dirty.current = true;
+      updatePhoto(photo.id, { state: 'ready', progress: 1, sealed: undefined });
+    } catch (e) {
+      updatePhoto(photo.id, {
+        state: 'error',
+        error: e instanceof ApiError ? e.message : 'Upload failed',
+      });
+    }
+  }
+
+  async function addPhotos(source: 'library' | 'camera') {
+    if (!dek) return;
+    const room = MAX_MEDIA_PER_ENTRY - photos.length;
+    if (room <= 0)
+      return setNotice({
+        tone: 'info',
+        text: `An entry can hold up to ${MAX_MEDIA_PER_ENTRY} photos.`,
+      });
+    let picked: PickedPhoto[];
+    try {
+      picked = (source === 'camera' ? await takePhoto() : await pickFromLibrary(room)).slice(
+        0,
+        room,
+      );
+    } catch (e) {
+      return setNotice({
+        tone: 'error',
+        text: e instanceof Error ? e.message : 'Could not open photos.',
+      });
+    }
+    if (picked.length === 0) return;
+    const crypto = await getCrypto();
+    const fresh: EditorPhoto[] = picked.map((p) => ({
+      id: uuidv7(crypto),
+      w: p.width,
+      h: p.height,
+      state: 'processing',
+      progress: 0,
+    }));
+    setPhotos((list) => [...list, ...fresh]);
+    // Two at a time keeps memory and bandwidth in check on phones.
+    const queue = picked.map((p, i) => ({ picked: p, photo: fresh[i]! }));
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        try {
+          const processed = await processPhoto(next.picked);
+          updatePhoto(next.photo.id, {
+            w: processed.w,
+            h: processed.h,
+            preview: previewUri(processed),
+          });
+          await upload(
+            { ...next.photo, w: processed.w, h: processed.h },
+            sealPhoto(crypto, dek, next.photo.id, processed),
+          );
+        } catch (e) {
+          if (__DEV__) console.warn('Photo processing failed', e);
+          updatePhoto(next.photo.id, { state: 'error', error: 'Could not read this photo' });
+        }
+      }
+    };
+    await Promise.all([worker(), worker()]);
+  }
+
+  const removePhoto = (pid: string) => edit(setPhotos)(photos.filter((p) => p.id !== pid));
+  const movePhoto = (index: number, delta: number) => {
+    const next = [...photos];
+    const [item] = next.splice(index, 1);
+    next.splice(Math.max(0, Math.min(next.length, index + delta)), 0, item!);
+    edit(setPhotos)(next);
+  };
+
   async function submit(status: 'PUBLISHED' | 'DRAFT', overwrite = false) {
-    if (!id) return;
-    if (!body.trim() && !title.trim())
-      return setNotice({ tone: 'error', text: 'Write a few words first.' });
+    if (!id || !dek) return;
+    if (!body.trim() && !title.trim() && photos.length === 0)
+      return setNotice({ tone: 'error', text: 'Write a few words or add a photo first.' });
+    if (photos.some((p) => p.state === 'processing' || p.state === 'uploading')) {
+      return setNotice({ tone: 'info', text: 'Wait a moment — photos are still uploading.' });
+    }
+    if (photos.some((p) => p.state === 'error')) {
+      return setNotice({
+        tone: 'error',
+        text: 'Some photos didn’t upload. Retry or remove them first.',
+      });
+    }
     setBusy(status === 'PUBLISHED' ? 'publish' : 'draft');
     setNotice(null);
     try {
       if (overwrite) await diary.fetchEntry(id); // pick up the latest revision, then write over it
-      await diary.save({ id, payload: payload(), occurredOn, status });
+      await diary.save({
+        id,
+        payload: payload(),
+        occurredOn,
+        status,
+        dek,
+        mediaIds: photos.map((p) => p.id),
+      });
       await diary.discardLocalDraft(id);
       dirty.current = false;
       if (status === 'PUBLISHED') router.replace(`/diary/entry/${id}`);
       else router.replace('/diary/drafts');
     } catch (e) {
       // Make sure the latest text is on the device before reporting anything.
-      await diary
-        .saveLocalDraft({
-          id,
-          baseRevision: diary.get(id)?.revision ?? null,
-          occurredOn,
-          payload: payload(),
-        })
-        .catch(() => undefined);
+      await saveLocally().catch(() => undefined);
       if (e instanceof ApiError && e.code === 'REVISION_CONFLICT') {
         setNotice({
           tone: 'error',
           text: 'This entry was changed on another device since you opened it.',
           action: { label: 'Save mine anyway', run: () => submit(status, true) },
+        });
+      } else if (e instanceof ApiError && e.code === 'INVALID_MEDIA') {
+        setNotice({
+          tone: 'error',
+          text: 'Some photos expired before saving (unsent photos are kept for 24 hours). Remove and add them again.',
         });
       } else if (e instanceof ApiError && e.status === 0) {
         setNotice({
@@ -185,6 +339,10 @@ export default function WriteEntry() {
       </Screen>
     );
   }
+
+  const uploading = photos.filter(
+    (p) => p.state === 'processing' || p.state === 'uploading',
+  ).length;
 
   return (
     <Screen
@@ -278,22 +436,131 @@ export default function WriteEntry() {
         </Text>
       </Card>
 
+      <Card>
+        <View style={styles.photoHeader}>
+          <Text variant="label" color="textMuted">
+            PHOTOS {photos.length ? `· ${photos.length}/${MAX_MEDIA_PER_ENTRY}` : ''}
+          </Text>
+          <Text variant="caption" color="textMuted">
+            Encrypted before upload · location data removed
+          </Text>
+        </View>
+        {photos.length ? (
+          <View style={styles.grid}>
+            {photos.map((p, i) => (
+              <View key={p.id} style={styles.tile}>
+                {p.preview ? (
+                  <Image
+                    source={{ uri: p.preview }}
+                    style={StyleSheet.absoluteFill}
+                    contentFit="cover"
+                  />
+                ) : p.remote ? (
+                  <EncryptedImage dek={dek} media={p.remote} style={StyleSheet.absoluteFill} />
+                ) : (
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: c.surfaceMuted }]} />
+                )}
+                {p.state === 'processing' || p.state === 'uploading' ? (
+                  <View style={styles.overlay}>
+                    <ActivityIndicator color="#fff" />
+                    <Text variant="label" style={{ color: '#fff' }}>
+                      {p.state === 'processing' ? 'Preparing' : `${Math.round(p.progress * 100)}%`}
+                    </Text>
+                  </View>
+                ) : null}
+                {p.state === 'error' ? (
+                  <Pressable
+                    style={[styles.overlay, { backgroundColor: 'rgba(160,40,40,0.75)' }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Retry upload"
+                    onPress={() => (p.sealed ? upload(p, p.sealed) : removePhoto(p.id))}
+                  >
+                    <Text variant="label" style={{ color: '#fff', textAlign: 'center' }}>
+                      {p.sealed ? 'Retry' : 'Remove'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                <View style={styles.tileActions}>
+                  {i > 0 ? (
+                    <Pressable
+                      onPress={() => movePhoto(i, -1)}
+                      accessibilityLabel="Move photo earlier"
+                      hitSlop={6}
+                      style={styles.chip}
+                    >
+                      <Text variant="label" style={{ color: '#fff' }}>
+                        ‹
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    onPress={() => removePhoto(p.id)}
+                    accessibilityLabel="Remove photo"
+                    hitSlop={6}
+                    style={styles.chip}
+                  >
+                    <Text variant="label" style={{ color: '#fff' }}>
+                      ✕
+                    </Text>
+                  </Pressable>
+                  {i < photos.length - 1 ? (
+                    <Pressable
+                      onPress={() => movePhoto(i, 1)}
+                      accessibilityLabel="Move photo later"
+                      hitSlop={6}
+                      style={styles.chip}
+                    >
+                      <Text variant="label" style={{ color: '#fff' }}>
+                        ›
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </View>
+            ))}
+          </View>
+        ) : null}
+        <View style={styles.photoButtons}>
+          <View style={{ flex: 1 }}>
+            <Button
+              label="Add photos"
+              variant="secondary"
+              onPress={() => addPhotos('library')}
+              disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
+            />
+          </View>
+          {Platform.OS !== 'web' ? (
+            <View style={{ flex: 1 }}>
+              <Button
+                label="Camera"
+                variant="secondary"
+                onPress={() => addPhotos('camera')}
+                disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
+              />
+            </View>
+          ) : null}
+        </View>
+      </Card>
+
       <Button
-        label="Save"
+        label={uploading ? `Uploading ${uploading} photo${uploading === 1 ? '' : 's'}…` : 'Save'}
         onPress={() => submit('PUBLISHED')}
         loading={busy === 'publish'}
-        disabled={busy !== null}
+        disabled={busy !== null || uploading > 0}
       />
       <Button
         label="Save as draft"
         variant="secondary"
         onPress={() => submit('DRAFT')}
         loading={busy === 'draft'}
-        disabled={busy !== null}
+        disabled={busy !== null || uploading > 0}
       />
     </Screen>
   );
 }
+
+/** Absolute fill (StyleSheet.absoluteFillObject was removed in RN 0.88). */
+const FILL = { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 } as const;
 
 const styles = StyleSheet.create({
   dateRow: { gap: spacing.xs },
@@ -312,4 +579,37 @@ const styles = StyleSheet.create({
     borderRadius: radii.sm,
     outlineStyle: 'none',
   } as never,
+  photoHeader: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tile: { width: 104, height: 104, borderRadius: radii.md, overflow: 'hidden' },
+  overlay: {
+    ...FILL,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  tileActions: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    right: 4,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  chip: {
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: radii.pill,
+    minWidth: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  photoButtons: { flexDirection: 'row', gap: spacing.sm },
 });

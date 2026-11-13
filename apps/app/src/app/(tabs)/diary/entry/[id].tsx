@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { moodEmoji } from '@/components/mood-picker';
 import { Notice } from '@/components/notice';
+import { EncryptedImage } from '@/components/photo-thumb';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useDiary } from '@/diary/diary-store';
@@ -107,6 +108,26 @@ export default function EntryView() {
       </View>
       {entry.deletedAt ? <Notice>This entry is in Recently deleted.</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {entry.media.length ? (
+        <View style={styles.photos}>
+          {entry.media.map((m, i) => (
+            <Pressable
+              key={m.id}
+              onPress={() => router.push(`/diary/photos/${entry.id}?i=${i}`)}
+              accessibilityRole="button"
+              accessibilityLabel={`Open photo ${i + 1} of ${entry.media.length}`}
+              style={entry.media.length === 1 ? styles.single : styles.tile}
+            >
+              <EncryptedImage
+                dek={entry.dek}
+                media={m}
+                variant={entry.media.length === 1 ? 'photo' : 'thumb'}
+                style={StyleSheet.absoluteFill}
+              />
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <Card>
         {entry.payload ? (
           <Text selectable style={{ lineHeight: 26 }}>
@@ -145,5 +166,8 @@ export default function EntryView() {
 }
 
 const styles = StyleSheet.create({
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  tile: { width: '31.5%', aspectRatio: 1 },
+  single: { width: '100%', aspectRatio: 4 / 3 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
 });

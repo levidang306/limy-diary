@@ -46,7 +46,15 @@
       ],
       ["react-native-libsodium", {}],
       "expo-font",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Limy lets you add photos to your diary. They are encrypted on your device before upload.",
+          "cameraPermission": "Limy lets you take photos for your diary. They are encrypted on your device before upload.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

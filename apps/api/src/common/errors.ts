@@ -59,6 +59,18 @@ export const Errors = {
     ),
   entryDeleted: () =>
     new ApiError(HttpStatus.CONFLICT, 'ENTRY_DELETED', 'This entry is in Recently deleted'),
+  quotaExceeded: () =>
+    new ApiError(HttpStatus.PAYLOAD_TOO_LARGE, 'QUOTA_EXCEEDED', 'Your photo storage is full'),
+  mediaExists: () =>
+    new ApiError(HttpStatus.CONFLICT, 'MEDIA_EXISTS', 'A photo with this id already exists'),
+  uploadIncomplete: () =>
+    new ApiError(HttpStatus.CONFLICT, 'UPLOAD_INCOMPLETE', 'The photo has not finished uploading'),
+  invalidMedia: () =>
+    new ApiError(
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'INVALID_MEDIA',
+      'One or more photos are missing or not uploaded yet',
+    ),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

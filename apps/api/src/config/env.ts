@@ -47,6 +47,24 @@ export const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   EMAIL_FROM: z.string().default('Limy <hello@limy.app>'),
 
+  /** S3-compatible object storage (Cloudflare R2 in production, SeaweedFS locally). */
+  S3_ENDPOINT: z.url().default('http://localhost:8333'),
+  /** Endpoint apps use for presigned URLs, if different from S3_ENDPOINT (e.g. a custom domain). */
+  S3_PUBLIC_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().default('auto'),
+  S3_BUCKET: z.string().min(3).default('limy-media'),
+  S3_ACCESS_KEY_ID: z.string().default('limy_dev_access_key'),
+  S3_SECRET_ACCESS_KEY: z.string().default('limy_dev_secret_key'),
+  S3_FORCE_PATH_STYLE: bool(true),
+  /** Development only: create the bucket and its CORS rules (CORS_ORIGINS) on boot. */
+  S3_SETUP_BUCKET: bool(false),
+  /** Per-user storage quota for encrypted photos (bytes). */
+  STORAGE_QUOTA_BYTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(2 * 1024 * 1024 * 1024),
+
   /** Reject passwords found in public breaches (HIBP k-anonymity range API; fails open). */
   PASSWORD_BREACH_CHECK: bool(true),
 });
@@ -70,6 +88,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.CORS_ORIGINS.length === 0) problems.push('CORS_ORIGINS: required in production');
     if (!env.JWT_PRIVATE_KEY) problems.push('JWT_PRIVATE_KEY: required in production');
     if (!env.APP_URL.startsWith('https://')) problems.push('APP_URL: must be https in production');
+    if (env.S3_ACCESS_KEY_ID === 'limy_dev_access_key')
+      problems.push('S3_ACCESS_KEY_ID: set real credentials in production');
+    if (env.S3_SETUP_BUCKET)
+      problems.push('S3_SETUP_BUCKET: configure the production bucket out of band');
   }
   if (problems.length) {
     throw new Error(

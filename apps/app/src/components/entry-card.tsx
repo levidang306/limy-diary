@@ -8,6 +8,7 @@ import { spacing } from '@/theme';
 
 import { Card } from './card';
 import { moodEmoji } from './mood-picker';
+import { EncryptedImage } from './photo-thumb';
 import { Text } from './text';
 
 export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () => void }) {
@@ -33,11 +34,25 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
           {entrySnippet(entry)}
         </Text>
       ) : null}
+      {entry.media.length ? (
+        <View style={styles.thumbs}>
+          {entry.media.slice(0, 3).map((m) => (
+            <EncryptedImage key={m.id} dek={entry.dek} media={m} style={styles.thumb} />
+          ))}
+          {entry.media.length > 3 ? (
+            <Text variant="label" color="textMuted">
+              +{entry.media.length - 3}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
+  thumbs: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs },
+  thumb: { width: 72, height: 72 },
   top: {
     flexDirection: 'row',
     alignItems: 'center',

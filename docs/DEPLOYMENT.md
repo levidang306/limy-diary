@@ -69,7 +69,14 @@ Takeaways: storage is the only cost that grows with usage and it's cheap thanks 
 
 ## 4. Configuration (env vars)
 
-`DATABASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEYS` (kid map), `GOOGLE_CLIENT_IDS`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `EMAIL_PROVIDER_KEY`, `EMAIL_FROM`, `APP_URL`, `ADMIN_URL`, `ADMIN_TOTP_ENC_KEY`, `SENTRY_DSN`, `EXPO_ACCESS_TOKEN`. Validated with Zod at boot; the API refuses to start on missing/invalid config.
+`DATABASE_URL`, `JWT_PRIVATE_KEY`/`JWT_PUBLIC_KEYS` (kid map), `GOOGLE_CLIENT_IDS`, `S3_ENDPOINT` (`https://<account>.r2.cloudflarestorage.com`), `S3_PUBLIC_ENDPOINT` (optional custom domain for signed URLs), `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE=false`, `STORAGE_QUOTA_BYTES`, `EMAIL_PROVIDER_KEY`, `EMAIL_FROM`, `APP_URL`, `ADMIN_URL`, `ADMIN_TOTP_ENC_KEY`, `SENTRY_DSN`, `EXPO_ACCESS_TOKEN`. Validated with Zod at boot; the API refuses to start on missing/invalid config.
+
+### R2 bucket setup (production, once)
+
+- Private bucket, no public access.
+- CORS: allow `GET, PUT` from the app origins (`https://app.limy.app`), any headers, max-age 600.
+- Lifecycle: none needed (the API deletes objects); enable bucket-level versioning only if backups require it.
+- API token scoped to this bucket with Object Read & Write.
 
 ## 5. Operations
 

@@ -147,6 +147,10 @@ _Implemented in M3 (personal):_ the client generates the entry id (UUIDv7) first
 
 Leaving deletes the leaver's member key and membership server-side. Cryptographically we **cannot** revoke what the leaver already decrypted or cached; we state this. The remaining member's device rotates CSK on next open (new CSK v2, re-wrap all shared DEKs — cheap, DEKs are small) so any future entries are unreadable to the leaver even with a stale CSK.
 
+### 6.7b Photos (implemented in M4)
+
+The app resizes each photo (≤ 2048 px; thumbnail ≤ 480 px) and re-encodes it as JPEG, which drops EXIF (GPS location, device serials). The photo key is `BLAKE2b(entry DEK, "limy:kdf:photo:<photoId>")`; full image and thumbnail are each one sealed blob with associated data `photo/<id>/1` and `thumb/<id>/1`, so they can't be swapped. The ciphertext goes straight from the device to the bucket through a size-locked presigned PUT; the API never handles photo bytes. Dimensions and captions live inside the encrypted entry payload. The server sees only sizes and counts.
+
 ### 6.8 Search
 
 _Implemented in M3:_ the first search downloads and decrypts all personal entries into memory for the session and matches accent- and case-insensitively (“da lat” finds “Đà Lạt”). No index is persisted yet; an encrypted on-device index is a later optimisation if diaries grow large.

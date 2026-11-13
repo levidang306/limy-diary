@@ -4,6 +4,15 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 4 (photos)
+
+- API: `/v1/media/uploads` (size-locked presigned PUTs to S3/R2, quota incl. pending uploads), `/v1/media/:id/complete`, `/v1/me/storage`; entries accept `mediaIds` and return signed ciphertext URLs; hourly sweep of abandoned/detached photos; purge and diary reset delete photo objects. 5 e2e tests against SeaweedFS with real ciphertext. CI starts SeaweedFS.
+- App: add up to 10 photos per entry (library; camera on phones), resized to ≤ 2048 px with EXIF removed, encrypted per photo, uploaded two at a time with progress and retry; reorder/remove; thumbnails on cards; photo grid and full-screen viewer; storage usage in Settings.
+
+### Fixed
+
+- Web photo resizing produced a zero height when only one side was given.
+
 ### Added — Milestone 3 (personal diary)
 
 - API: `/v1/entries` — create (client ids, idempotent retries), list with keyset pagination and date filters, drafts, calendar day counts, optimistic-concurrency updates, Recently deleted with restore/purge and a 30-day automatic purge; diary reset also deletes personal entries. 9 new e2e tests incl. an owner-vs-stranger access matrix.

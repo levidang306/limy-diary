@@ -63,6 +63,9 @@ export async function createTestApp(): Promise<TestContext> {
     TRUST_PROXY: 'true',
     PASSWORD_BREACH_CHECK: 'false',
     APP_URL: 'http://localhost:8081',
+    S3_BUCKET: 'limy-media-test',
+    S3_SETUP_BUCKET: 'true',
+    STORAGE_QUOTA_BYTES: String(3 * 1024 * 1024),
   });
   const outbox = new Outbox();
   const google = new FakeGoogle();

@@ -9,6 +9,7 @@ import { Injectable } from '@nestjs/common';
 import { Errors } from '../common/errors.js';
 import { safeEqual, sha256 } from '../common/secure-random.js';
 import type { UserKeys } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** How recently the user must have signed in on this device to reset their diary keys. */
@@ -24,7 +25,10 @@ const b64 = (buf: Uint8Array) => Buffer.from(buf).toString('base64url');
  */
 @Injectable()
 export class KeysService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
 
   async get(userId: string): Promise<KeysResponse> {
     const keys = await this.prisma.userKeys.findUnique({ where: { userId } });
@@ -88,6 +92,11 @@ export class KeysService {
   async reset(userId: string, sessionId: string): Promise<void> {
     const session = await this.prisma.session.findUniqueOrThrow({ where: { id: sessionId } });
     if (Date.now() - session.createdAt.getTime() > RECENT_AUTH_MS) throw Errors.reauthRequired();
+    const personal = await this.prisma.entry.findMany({
+      where: { authorId: userId, scope: 'PERSONAL' },
+      select: { id: true },
+    });
+    await this.media.deleteForEntries(personal.map((e) => e.id));
     await this.prisma.$transaction([
       this.prisma.entry.deleteMany({ where: { authorId: userId, scope: 'PERSONAL' } }),
       this.prisma.userKeys.deleteMany({ where: { userId } }),

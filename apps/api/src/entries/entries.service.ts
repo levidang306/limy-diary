@@ -2,6 +2,7 @@ import {
   TRASH_RETENTION_DAYS,
   type CreateEntryRequest,
   type Entry as EntryDto,
+  type EntryMedia,
   type EntryDaysResponse,
   type EntryListResponse,
   type UpdateEntryRequest,
@@ -10,6 +11,7 @@ import { Injectable } from '@nestjs/common';
 
 import { Errors } from '../common/errors.js';
 import type { Entry, Prisma } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const bytes = (b64: string) => Buffer.from(b64, 'base64url');
@@ -17,7 +19,7 @@ const b64 = (buf: Uint8Array) => Buffer.from(buf).toString('base64url');
 const toDate = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const toDay = (d: Date) => d.toISOString().slice(0, 10);
 
-export function toEntryDto(e: Entry): EntryDto {
+export function toEntryDto(e: Entry, media: EntryMedia[] = []): EntryDto {
   return {
     id: e.id,
     authorId: e.authorId,
@@ -31,6 +33,7 @@ export function toEntryDto(e: Entry): EntryDto {
     createdAt: e.createdAt.toISOString(),
     updatedAt: e.updatedAt.toISOString(),
     deletedAt: e.deletedAt?.toISOString() ?? null,
+    media,
   };
 }
 
@@ -55,7 +58,15 @@ function decodeCursor(raw: string): Cursor | null {
  */
 @Injectable()
 export class EntriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
+
+  private async withMedia(entries: Entry[]): Promise<EntryDto[]> {
+    const byEntry = await this.media.forEntries(entries.map((e) => e.id));
+    return entries.map((e) => toEntryDto(e, byEntry.get(e.id) ?? []));
+  }
 
   private ownedWhere(actorId: string, id?: string): Prisma.EntryWhereInput {
     return { ...(id ? { id } : {}), authorId: actorId, scope: 'PERSONAL' };
@@ -101,7 +112,7 @@ export class EntriesService {
     const page = rows.slice(0, q.limit);
     const last = page.at(-1);
     return {
-      items: page.map(toEntryDto),
+      items: await this.withMedia(page),
       nextCursor:
         rows.length > q.limit && last
           ? encodeCursor({ o: toDay(last.occurredOn), i: last.id })
@@ -128,7 +139,7 @@ export class EntriesService {
   async get(actorId: string, id: string): Promise<EntryDto> {
     const entry = await this.prisma.entry.findFirst({ where: this.ownedWhere(actorId, id) });
     if (!entry) throw Errors.notFound('Entry');
-    return toEntryDto(entry);
+    return (await this.withMedia([entry]))[0]!;
   }
 
   async create(actorId: string, body: CreateEntryRequest): Promise<EntryDto> {
@@ -146,19 +157,22 @@ export class EntriesService {
       throw Errors.entryExists();
     }
     try {
-      const entry = await this.prisma.entry.create({
-        data: {
-          id: body.id,
-          authorId: actorId,
-          scope: 'PERSONAL',
-          status: body.status,
-          occurredOn: toDate(body.occurredOn),
-          ciphertext: bytes(body.ciphertext),
-          wrappedDek: bytes(body.wrappedDek),
-          wrapKeyVersion: body.wrapKeyVersion,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.entry.create({
+          data: {
+            id: body.id,
+            authorId: actorId,
+            scope: 'PERSONAL',
+            status: body.status,
+            occurredOn: toDate(body.occurredOn),
+            ciphertext: bytes(body.ciphertext),
+            wrappedDek: bytes(body.wrappedDek),
+            wrapKeyVersion: body.wrapKeyVersion,
+          },
+        });
+        await this.media.attach(tx, actorId, body.id, body.mediaIds);
       });
-      return toEntryDto(entry);
+      return this.get(actorId, body.id);
     } catch (err) {
       if ((err as { code?: string }).code === 'P2002') throw Errors.entryExists();
       throw err;
@@ -166,14 +180,18 @@ export class EntriesService {
   }
 
   async update(actorId: string, id: string, body: UpdateEntryRequest): Promise<EntryDto> {
-    const updated = await this.prisma.entry.updateMany({
-      where: { ...this.ownedWhere(actorId, id), revision: body.revision, deletedAt: null },
-      data: {
-        ...(body.status ? { status: body.status } : {}),
-        ...(body.occurredOn ? { occurredOn: toDate(body.occurredOn) } : {}),
-        ...(body.ciphertext ? { ciphertext: bytes(body.ciphertext) } : {}),
-        revision: { increment: 1 },
-      },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const res = await tx.entry.updateMany({
+        where: { ...this.ownedWhere(actorId, id), revision: body.revision, deletedAt: null },
+        data: {
+          ...(body.status ? { status: body.status } : {}),
+          ...(body.occurredOn ? { occurredOn: toDate(body.occurredOn) } : {}),
+          ...(body.ciphertext ? { ciphertext: bytes(body.ciphertext) } : {}),
+          revision: { increment: 1 },
+        },
+      });
+      if (res.count === 1 && body.mediaIds) await this.media.attach(tx, actorId, id, body.mediaIds);
+      return res;
     });
     if (updated.count === 1) return this.get(actorId, id);
     const current = await this.prisma.entry.findFirst({ where: this.ownedWhere(actorId, id) });
@@ -207,6 +225,11 @@ export class EntriesService {
 
   /** Permanently delete an entry that is already in Recently deleted. */
   async purge(actorId: string, id: string): Promise<void> {
+    const target = await this.prisma.entry.findFirst({
+      where: { ...this.ownedWhere(actorId, id), deletedAt: { not: null } },
+      select: { id: true },
+    });
+    if (target) await this.media.deleteForEntries([target.id]);
     const res = await this.prisma.entry.deleteMany({
       where: { ...this.ownedWhere(actorId, id), deletedAt: { not: null } },
     });
@@ -219,7 +242,14 @@ export class EntriesService {
   /** Remove entries that have been in Recently deleted for longer than the retention period. */
   async purgeExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - TRASH_RETENTION_DAYS * 86_400_000);
-    const res = await this.prisma.entry.deleteMany({ where: { deletedAt: { lt: cutoff } } });
+    const expired = await this.prisma.entry.findMany({
+      where: { deletedAt: { lt: cutoff } },
+      select: { id: true },
+      take: 500,
+    });
+    const ids = expired.map((e) => e.id);
+    await this.media.deleteForEntries(ids);
+    const res = await this.prisma.entry.deleteMany({ where: { id: { in: ids } } });
     return res.count;
   }
 }
