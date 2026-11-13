@@ -5,7 +5,9 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 ## Conventions
 
 - Auth: `Authorization: Bearer <accessToken>` (JWT, 15 min, `aud=limy-app`). Admin API uses `aud=limy-admin` and is mounted at `/v1/admin/*`; user tokens are rejected there and vice-versa.
-- Refresh: mobile sends refresh token in body; web uses an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/v1/auth/refresh`.
+- Refresh: native clients send the refresh token in the body; web gets an `HttpOnly; Secure; SameSite=Strict` cookie (`limy_rt`, path `/v1/auth`) and must send the `X-Limy-Client` header on cookie-authenticated calls (forces a CORS preflight — CSRF defence).
+- Every request is checked against its session row, so sign-out, device revocation and suspension take effect immediately.
+- Emailed links carry their single-use token in the URL fragment (`/reset-password#token=…`), never in a query string.
 - Binary fields (sealed ciphertext blobs — nonce included, wrapped keys, salts) are **base64url** strings without padding.
 - Pagination: `?limit=30&cursor=<opaque>` → `{ items, nextCursor }`.
 - Errors: `{ "error": { "code": "ENTRY_NOT_FOUND", "message": "…", "requestId": "…" } }`. Unauthorized access to another user's resource returns **404**, not 403 (no existence oracle).
@@ -13,32 +15,34 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 - Optimistic concurrency: updates send `revision`; mismatch → `409 REVISION_CONFLICT`.
 - Rate limits returned via `RateLimit-*` headers; `429` on breach.
 
-## Auth
+## Auth (implemented in M1)
 
-| Method | Path                        | Body / Notes                                                                |
-| ------ | --------------------------- | --------------------------------------------------------------------------- |
-| POST   | `/auth/signup`              | `{email, password, displayName}` → sends verification email; returns tokens |
-| POST   | `/auth/login`               | `{email, password, device}` → `{accessToken, refreshToken?, user}`          |
-| POST   | `/auth/google`              | `{idToken, device}` → login or signup                                       |
-| POST   | `/auth/refresh`             | rotates refresh token; reuse of an old token revokes the whole family       |
-| POST   | `/auth/logout`              | revokes current session                                                     |
-| POST   | `/auth/verify-email`        | `{token}`                                                                   |
-| POST   | `/auth/resend-verification` | –                                                                           |
-| POST   | `/auth/password/forgot`     | `{email}` → always 202 (no account enumeration)                             |
-| POST   | `/auth/password/reset`      | `{token, newPassword}` → revokes all sessions                               |
-| POST   | `/auth/password/change`     | `{currentPassword, newPassword}`                                            |
-| GET    | `/auth/sessions`            | list devices                                                                |
-| DELETE | `/auth/sessions/:id`        | revoke a device                                                             |
+| Method | Path                        | Body / Notes                                                                                                                       |
+| ------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/auth/signup`              | `{email, password, displayName, device}` → 201 `AuthResponse`; sends verification email; 409 `EMAIL_TAKEN`; 5/10 min/IP            |
+| POST   | `/auth/login`               | `{email, password, device}` → `AuthResponse`; same 401 for unknown email and wrong password; 10/min/IP + 5 failures/15 min/account |
+| POST   | `/auth/google`              | `{idToken, device}` → login, link or signup (see SECURITY.md §2); 404 when `GOOGLE_CLIENT_IDS` is empty                            |
+| POST   | `/auth/refresh`             | `{refreshToken?}` or cookie → rotates the token; replaying an old token after 30 s revokes the session                             |
+| POST   | `/auth/logout`              | `{refreshToken?}` or cookie → 204; public so it works with an expired access token                                                 |
+| POST   | `/auth/verify-email`        | `{token}` → 204; single use                                                                                                        |
+| POST   | `/auth/resend-verification` | auth → 202; 3/hour                                                                                                                 |
+| POST   | `/auth/password/forgot`     | `{email}` → always 202 (no account enumeration)                                                                                    |
+| POST   | `/auth/password/reset`      | `{token, newPassword}` → 204; verifies the email and revokes every session                                                         |
+| POST   | `/auth/password/change`     | auth, `{currentPassword, newPassword}` → 204; revokes every _other_ session                                                        |
+| GET    | `/auth/sessions`            | auth → `{items: [{id, platform, deviceName, createdAt, lastUsedAt, current}]}`                                                     |
+| DELETE | `/auth/sessions/:id`        | auth → 204; 404 for sessions that aren't yours                                                                                     |
+
+`AuthResponse` = `{accessToken, expiresIn, refreshToken? (native only), user}`. New passwords found in known breaches return 422 `PASSWORD_BREACHED`.
 
 ## Me / Profile
 
-| GET    | `/me`                  | profile, couple summary, `keysInitialized` flag                             |
-| ------ | ---------------------- | --------------------------------------------------------------------------- |
-| PATCH  | `/me`                  | `{displayName?, locale?, timezone?}`                                        |
-| POST   | `/me/avatar`           | returns presigned upload for avatar (non-E2EE, server re-encodes to 256 px) |
-| DELETE | `/me`                  | starts 30-day deletion (requires recent login)                              |
-| POST   | `/me/push-devices`     | `{expoToken, platform}`                                                     |
-| DELETE | `/me/push-devices/:id` | –                                                                           |
+| GET    | `/me`                  | ✅ M1: profile (`couple summary` and `keysInitialized` arrive with M2/M5) |
+| ------ | ---------------------- | ------------------------------------------------------------------------- |
+| PATCH  | `/me`                  | ✅ M1: `{displayName?, locale?: en\|vi, timezone?}`                       |
+| POST   | `/me/avatar`           | M4 (needs object storage): presigned upload, server re-encodes to 256 px  |
+| DELETE | `/me`                  | M10: starts 30-day deletion (requires recent login)                       |
+| POST   | `/me/push-devices`     | `{expoToken, platform}`                                                   |
+| DELETE | `/me/push-devices/:id` | –                                                                         |
 
 ## Keys (E2EE blobs; server never interprets them)
 

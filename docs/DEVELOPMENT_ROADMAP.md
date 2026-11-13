@@ -4,10 +4,11 @@ Status: v0.1 · 2026-11-13. Estimates assume one full-time developer; treat them
 
 ## Status
 
-| Milestone | State                                       | Notes                                                                                                                        |
-| --------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| M0        | ✅ Done, except the native device benchmark | Web + Node crypto verified; iOS/Android dev builds pending (no Xcode/Android SDK on the dev machine) — see ENCRYPTION.md §12 |
-| M1        | Next                                        | Authentication                                                                                                               |
+| Milestone | State                                       | Notes                                                                                                                                                                                                       |
+| --------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M0        | ✅ Done, except the native device benchmark | Web + Node crypto verified; iOS/Android dev builds pending (no Xcode/Android SDK on the dev machine) — see ENCRYPTION.md §12                                                                                |
+| M1        | ✅ Done (API + web verified in browser)     | Email/password, verification, reset, change, sessions/devices, rate limits, Google on the API. Deferred: Google button in the app (needs your OAuth client IDs), avatar upload → M4, account deletion → M10 |
+| M2        | Next                                        | E2EE key setup (diary passphrase + recovery code)                                                                                                                                                           |
 
 ## Ordering rationale
 

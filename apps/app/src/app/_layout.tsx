@@ -9,23 +9,34 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  return (
+    <AuthProvider>
+      <RootNavigator />
+    </AuthProvider>
+  );
+}
+
+function RootNavigator() {
   const { scheme, c } = useTheme();
-  const [loaded, error] = useFonts({
+  const { status } = useAuth();
+  const [fontsLoaded, fontError] = useFonts({
     Fraunces_600SemiBold,
     BeVietnamPro_400Regular,
     BeVietnamPro_600SemiBold,
   });
+  const ready = (fontsLoaded || !!fontError) && status !== 'loading';
 
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if (ready) SplashScreen.hideAsync();
+  }, [ready]);
 
-  if (!loaded && !error) return null;
+  if (!ready) return null;
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const navTheme = {
@@ -39,6 +50,7 @@ export default function RootLayout() {
       border: c.border,
     },
   };
+  const signedIn = status === 'signedIn';
 
   return (
     <ThemeProvider value={navTheme}>
@@ -46,11 +58,23 @@ export default function RootLayout() {
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}
       >
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="lab/crypto"
-          options={{ presentation: 'modal', headerShown: true, title: 'Crypto lab' }}
-        />
+        {/* Signed out. Protected routes redirect here (sign-in). */}
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="sign-in" />
+          <Stack.Screen name="sign-up" />
+          <Stack.Screen name="forgot-password" />
+        </Stack.Protected>
+        {/* Signed in: the app. Anything else redirects to the first available group. */}
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="lab/crypto"
+            options={{ presentation: 'modal', headerShown: true, title: 'Crypto lab' }}
+          />
+        </Stack.Protected>
+        {/* Email links work in either state. */}
+        <Stack.Screen name="reset-password" />
+        <Stack.Screen name="verify-email" />
       </Stack>
     </ThemeProvider>
   );

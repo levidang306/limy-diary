@@ -1,0 +1,123 @@
+/**
+ * Authentication & account contracts (docs/API.md "Auth" and "Me").
+ * Auth is deliberately decoupled from diary encryption: no key material ever passes through here.
+ */
+import { z } from 'zod';
+
+export const PASSWORD_MIN = 8;
+export const PASSWORD_MAX = 128;
+
+export const platformSchema = z.enum(['IOS', 'ANDROID', 'WEB']);
+export type Platform = z.infer<typeof platformSchema>;
+
+/** Identifies the device a session belongs to (shown in the "devices" list). */
+export const deviceSchema = z.object({
+  platform: platformSchema,
+  name: z.string().trim().min(1).max(100).optional(),
+});
+export type Device = z.infer<typeof deviceSchema>;
+
+/** Trim and lowercase *before* validating, so " Minh@Example.com " from autofill is accepted. */
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
+
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN, `Password must be at least ${PASSWORD_MIN} characters`)
+  .max(PASSWORD_MAX);
+
+export const displayNameSchema = z.string().trim().min(1, 'Please enter a name').max(50);
+
+export const signupRequestSchema = z.strictObject({
+  email: emailSchema,
+  password: passwordSchema,
+  displayName: displayNameSchema,
+  device: deviceSchema,
+});
+export type SignupRequest = z.input<typeof signupRequestSchema>;
+
+export const loginRequestSchema = z.strictObject({
+  email: emailSchema,
+  // No length rule on login: never tell an attacker anything about the password policy here.
+  password: z.string().min(1).max(PASSWORD_MAX),
+  device: deviceSchema,
+});
+export type LoginRequest = z.input<typeof loginRequestSchema>;
+
+export const googleLoginRequestSchema = z.strictObject({
+  idToken: z.string().min(20).max(4096),
+  device: deviceSchema,
+});
+export type GoogleLoginRequest = z.input<typeof googleLoginRequestSchema>;
+
+/** Native clients send their refresh token in the body; web relies on the HttpOnly cookie. */
+export const refreshRequestSchema = z.strictObject({
+  refreshToken: z.string().min(20).max(200).optional(),
+});
+export type RefreshRequest = z.input<typeof refreshRequestSchema>;
+
+export const tokenRequestSchema = z.strictObject({ token: z.string().min(20).max(200) });
+export type TokenRequest = z.input<typeof tokenRequestSchema>;
+
+export const forgotPasswordRequestSchema = z.strictObject({ email: emailSchema });
+export type ForgotPasswordRequest = z.input<typeof forgotPasswordRequestSchema>;
+
+export const resetPasswordRequestSchema = z.strictObject({
+  token: z.string().min(20).max(200),
+  newPassword: passwordSchema,
+});
+export type ResetPasswordRequest = z.input<typeof resetPasswordRequestSchema>;
+
+export const changePasswordRequestSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordRequest = z.input<typeof changePasswordRequestSchema>;
+
+export const updateMeRequestSchema = z
+  .strictObject({
+    displayName: displayNameSchema.optional(),
+    locale: z.enum(['en', 'vi']).optional(),
+    timezone: z.string().min(1).max(64).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+export type UpdateMeRequest = z.input<typeof updateMeRequestSchema>;
+
+export const userSchema = z.object({
+  id: z.uuid(),
+  email: z.string(),
+  emailVerified: z.boolean(),
+  displayName: z.string(),
+  locale: z.string(),
+  timezone: z.string(),
+  hasPassword: z.boolean(),
+  authProviders: z.array(z.enum(['PASSWORD', 'GOOGLE'])),
+  createdAt: z.iso.datetime(),
+});
+export type User = z.infer<typeof userSchema>;
+
+export const authResponseSchema = z.object({
+  accessToken: z.string(),
+  /** Seconds until the access token expires. */
+  expiresIn: z.number().int().positive(),
+  /** Only returned to native clients. Web receives it as an HttpOnly cookie instead. */
+  refreshToken: z.string().optional(),
+  user: userSchema,
+});
+export type AuthResponse = z.infer<typeof authResponseSchema>;
+
+export const sessionSchema = z.object({
+  id: z.uuid(),
+  platform: platformSchema,
+  deviceName: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  lastUsedAt: z.iso.datetime(),
+  current: z.boolean(),
+});
+export type Session = z.infer<typeof sessionSchema>;
+
+export const sessionListResponseSchema = z.object({ items: z.array(sessionSchema) });
+export type SessionListResponse = z.infer<typeof sessionListResponseSchema>;
+
+/** Header every browser call to /auth/refresh and /auth/logout must carry (forces a CORS preflight). */
+export const CLIENT_HEADER = 'X-Limy-Client';
+export const REFRESH_COOKIE = 'limy_rt';

@@ -11,12 +11,14 @@ Status: **Proposed (v0.1, 2026-11-13)**. Content encryption is specified in [ENC
 
 ## 2. Authentication & sessions
 
+_Implemented in M1 (`apps/api/src/auth`), covered by `apps/api/test/auth.e2e-spec.ts`. Deviations from the plan below: refresh-token reuse is detected per session (previous-token hash) with a 30 s grace window for client retries; the per-account login limiter is in memory (single API instance); new-device login emails are not sent yet._
+
 - Passwords: Argon2id (`m=19 MiB, t=2, p=1` minimum, OWASP 2024+), min length 8, max 128, checked against a breached-password list (k-anonymity HIBP API or local top-100k list).
 - Login throttling: 5 failures / 15 min per account + per-IP limits; generic error messages; constant-time compare.
 - Access JWT: 15 min, EdDSA signed, `sub`, `sid`, `aud`; key rotation via `kid`. Validated on every request; session revocation is checked against `sessions.revokedAt` for sensitive operations (cheap, indexed).
 - Refresh tokens: 256-bit opaque, stored as SHA-256, rotated on every use, family revoked on reuse.
 - Web: refresh token in `HttpOnly; Secure; SameSite=Strict` cookie; access token in memory only. Mobile: refresh token in Keychain/Keystore via `expo-secure-store`.
-- Google: verify ID token signature, `aud`, `iss`, `exp`, `email_verified`. Auto-link to an existing email account only if that account's email is verified.
+- Google: verify ID token signature, `aud`, `iss`, `exp`, `email_verified`. Existing verified account with the same email → link. Existing **unverified** account → the Google-verified owner takes it over: the password set by whoever registered the address is removed and its sessions revoked (account pre-hijacking defence).
 - Email verification required before creating/joining a couple space.
 - "Recent login" (≤ 10 min) required for: account deletion, password change, passphrase change, recovery code regeneration.
 - New-device login email notification.

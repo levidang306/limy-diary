@@ -2,7 +2,7 @@
 
 Limy is a private, end-to-end encrypted diary for couples: each partner keeps a personal diary, both share memories and photos in a common space, browse their timeline, and turn their journey into a PDF memory book.
 
-**Status:** Milestone 0 (foundation + crypto spike) done. Nothing user-facing works yet; next is Milestone 1 (authentication).
+**Status:** Milestones 0 (foundation) and 1 (accounts & sign-in) done. Next: Milestone 2 — diary passphrase & encryption keys.
 
 ## Platforms
 
@@ -45,6 +45,7 @@ Requirements: Node 24, pnpm 12, Docker.
 pnpm install
 pnpm db:up                                   # Postgres :5432, S3 :8333, Mailpit UI :8025
 cp apps/api/.env.example apps/api/.env
+cp apps/app/.env.example apps/app/.env.local
 pnpm --filter @limy/api db:deploy            # apply migrations
 pnpm --filter @limy/design --filter @limy/contracts --filter @limy/crypto build
 ```
@@ -52,7 +53,7 @@ pnpm --filter @limy/design --filter @limy/contracts --filter @limy/crypto build
 Run each in its own terminal:
 
 ```bash
-pnpm --filter @limy/api dev                  # http://localhost:4000/v1/health/ready
+pnpm --filter @limy/api dev                  # http://localhost:4000/v1/health/ready · emails: http://localhost:8025
 pnpm --filter @limy/app exec expo start      # press w for web (http://localhost:8081), i / a for simulators
 pnpm --filter @limy/admin dev                # http://localhost:5173
 ```

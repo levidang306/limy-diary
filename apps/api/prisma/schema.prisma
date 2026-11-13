@@ -18,3 +18,92 @@ model AppConfig {
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())
 }
+
+// ---- Accounts & authentication (M1) -----------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_DELETION
+  DELETED
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+enum TokenType {
+  EMAIL_VERIFY
+  PASSWORD_RESET
+}
+
+enum Platform {
+  IOS
+  ANDROID
+  WEB
+}
+
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String     @unique @db.Citext
+  emailVerifiedAt DateTime?
+  /// Argon2id hash; null for Google-only accounts.
+  passwordHash    String?
+  displayName     String     @db.VarChar(50)
+  locale          String     @default("en") @db.VarChar(8)
+  timezone        String     @default("UTC") @db.VarChar(64)
+  status          UserStatus @default(ACTIVE)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+  deletedAt       DateTime?
+
+  oauthAccounts OAuthAccount[]
+  sessions      Session[]
+  authTokens    AuthToken[]
+}
+
+model OAuthAccount {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  userId            String       @db.Uuid
+  provider          AuthProvider
+  providerAccountId String
+  createdAt         DateTime     @default(now())
+  user              User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// One row per signed-in device. Refresh tokens rotate on every use; reuse of an old token revokes the family.
+model Session {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @db.Uuid
+  /// SHA-256 of the current opaque refresh token.
+  refreshTokenHash  String    @unique
+  /// SHA-256 of the previous refresh token, kept to detect replay of a rotated token.
+  previousTokenHash String?   @unique
+  platform          Platform
+  deviceName        String?   @db.VarChar(100)
+  createdAt         DateTime  @default(now())
+  lastUsedAt        DateTime  @default(now())
+  expiresAt         DateTime
+  revokedAt         DateTime?
+  revokedReason     String?   @db.VarChar(32)
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuthToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  type      TokenType
+  /// SHA-256 of the emailed token; the token itself is never stored.
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}

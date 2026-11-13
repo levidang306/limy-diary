@@ -4,6 +4,17 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 1 (authentication)
+
+- API: signup, login, Google ID-token sign-in, refresh-token rotation with reuse detection, logout, email verification, forgot/reset/change password, signed-in devices list with remote sign-out, `GET/PATCH /v1/me`.
+- Security: Argon2id passwords, breached-password check (HIBP k-anonymity), EdDSA access tokens checked against the session on every request, HttpOnly SameSite=Strict refresh cookie for web plus a required client header, per-IP rate limits and a per-account login lockout, single-use hashed email tokens delivered in URL fragments, deny-by-default auth guard.
+- App: sign in (with intro), sign up, forgot/reset password, email confirmation, verify-email banner, signed-in devices, change password, sign out; protected routes; session restore on launch.
+- 25 auth e2e tests against Postgres; local mail via Mailpit; `keys:jwt` script for the production signing key.
+
+### Fixed
+
+- `pnpm --filter @limy/api dev` now loads `apps/api/.env` (it crashed with `DATABASE_URL` undefined).
+
 ### Changed
 
 - Photos are encrypted as a single AEAD message instead of libsodium secretstream (not available in react-native-libsodium). Sealed blobs carry their own nonce, so the `nonce` columns were dropped from the schema.

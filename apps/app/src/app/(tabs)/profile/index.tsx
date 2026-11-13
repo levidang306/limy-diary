@@ -1,9 +1,13 @@
 import { router, type Href } from 'expo-router';
+import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useAuth } from '@/auth/auth-context';
+import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { VerifyEmailBanner } from '@/components/verify-email-banner';
 import { spacing, useTheme } from '@/theme';
 
 const LABS_ENABLED = __DEV__ || process.env.EXPO_PUBLIC_ENABLE_LABS === '1';
@@ -33,8 +37,17 @@ function Row({ title, detail, href }: { title: string; detail: string; href?: Hr
 }
 
 export default function ProfileScreen() {
+  const { user, signOut } = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
+  if (!user) return null;
+
   return (
     <Screen title={Platform.OS === 'web' ? 'Settings' : 'Profile'}>
+      <Card>
+        <Text variant="heading">{user.displayName}</Text>
+        <Text color="textMuted">{user.email}</Text>
+      </Card>
+      <VerifyEmailBanner />
       <Card style={{ paddingVertical: spacing.xs }}>
         <Row
           title="Export our journey"
@@ -43,7 +56,16 @@ export default function ProfileScreen() {
         />
         <Row title="Diary lock" detail="Passphrase & recovery code (Milestone 2)" />
         <Row title="Couple space" detail="Invite or manage your partner (Milestone 5)" />
-        <Row title="Account" detail="Email, devices, sign out (Milestone 1)" />
+      </Card>
+      <Card style={{ paddingVertical: spacing.xs }}>
+        <Row
+          title="Signed-in devices"
+          detail="See where you’re signed in and sign out remotely"
+          href="/profile/devices"
+        />
+        {user.hasPassword ? (
+          <Row title="Change password" detail="Your login password" href="/profile/password" />
+        ) : null}
       </Card>
       {LABS_ENABLED ? (
         <Card muted style={{ paddingVertical: spacing.xs }}>
@@ -54,6 +76,15 @@ export default function ProfileScreen() {
           />
         </Card>
       ) : null}
+      <Button
+        label="Sign out"
+        variant="secondary"
+        loading={signingOut}
+        onPress={async () => {
+          setSigningOut(true);
+          await signOut();
+        }}
+      />
       <Text variant="caption" color="textMuted" center>
         Limy 0.1.0 · made with care for two
       </Text>

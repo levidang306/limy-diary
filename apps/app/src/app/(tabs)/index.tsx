@@ -6,6 +6,8 @@ import { Card } from '@/components/card';
 import { EmptyState } from '@/components/empty-state';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { VerifyEmailBanner } from '@/components/verify-email-banner';
+import { useAuth } from '@/auth/auth-context';
 import { radii, spacing, useTheme } from '@/theme';
 
 function greeting(d = new Date()): string {
@@ -15,8 +17,14 @@ function greeting(d = new Date()): string {
 
 export default function HomeScreen() {
   const { c } = useTheme();
+  const { user } = useAuth();
+  const firstName = user?.displayName.split(' ')[0];
   return (
-    <Screen title={greeting()} subtitle="Your little diary for two">
+    <Screen
+      title={firstName ? `${greeting()}, ${firstName}` : greeting()}
+      subtitle="Your little diary for two"
+    >
+      <VerifyEmailBanner />
       <Card>
         <View style={styles.couple}>
           <View style={[styles.avatar, { backgroundColor: c.primarySoft }]}>

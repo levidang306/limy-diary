@@ -1,0 +1,120 @@
+import {
+  authResponseSchema,
+  sessionListResponseSchema,
+  userSchema,
+  type LoginRequest,
+  type SignupRequest,
+  type UpdateMeRequest,
+  type User,
+} from '@limy/contracts';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+
+import { api } from '@/lib/api';
+import { currentDevice } from '@/lib/device';
+import { tokenStore } from '@/lib/token-store';
+
+type Status = 'loading' | 'signedOut' | 'signedIn';
+
+interface AuthContextValue {
+  status: Status;
+  user: User | null;
+  signIn: (input: Omit<LoginRequest, 'device'>) => Promise<void>;
+  signUp: (input: Omit<SignupRequest, 'device'>) => Promise<void>;
+  signInWithGoogle: (idToken: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  reloadUser: () => Promise<void>;
+  updateProfile: (input: UpdateMeRequest) => Promise<void>;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [status, setStatus] = useState<Status>('loading');
+  const [user, setUser] = useState<User | null>(null);
+
+  useEffect(() => {
+    const off = api.onSessionChange((session) => {
+      setUser(session?.user ?? null);
+      setStatus(session ? 'signedIn' : 'signedOut');
+    });
+    // Restore a previous session (refresh token in secure storage / HttpOnly cookie).
+    api.refresh().then(
+      (session) => !session && setStatus('signedOut'),
+      () => setStatus('signedOut'), // offline at launch: show sign-in; nothing is lost server-side
+    );
+    return off;
+  }, []);
+
+  const signIn = useCallback(async (input: Omit<LoginRequest, 'device'>) => {
+    const session = await api.request('POST', '/v1/auth/login', {
+      body: { ...input, device: currentDevice() },
+      schema: authResponseSchema,
+      auth: false,
+    });
+    await api.adopt(session);
+  }, []);
+
+  const signUp = useCallback(async (input: Omit<SignupRequest, 'device'>) => {
+    const session = await api.request('POST', '/v1/auth/signup', {
+      body: { ...input, device: currentDevice() },
+      schema: authResponseSchema,
+      auth: false,
+    });
+    await api.adopt(session);
+  }, []);
+
+  const signInWithGoogle = useCallback(async (idToken: string) => {
+    const session = await api.request('POST', '/v1/auth/google', {
+      body: { idToken, device: currentDevice() },
+      schema: authResponseSchema,
+      auth: false,
+    });
+    await api.adopt(session);
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      const refreshToken = await tokenStore.get();
+      await api.request('POST', '/v1/auth/logout', {
+        body: refreshToken ? { refreshToken } : {},
+        auth: false,
+      });
+    } catch {
+      // Signing out locally must always work, even offline.
+    }
+    await api.clear();
+  }, []);
+
+  const reloadUser = useCallback(async () => {
+    setUser(await api.request('GET', '/v1/me', { schema: userSchema }));
+  }, []);
+
+  const updateProfile = useCallback(async (input: UpdateMeRequest) => {
+    setUser(await api.request('PATCH', '/v1/me', { body: input, schema: userSchema }));
+  }, []);
+
+  const value = useMemo(
+    () => ({ status, user, signIn, signUp, signInWithGoogle, signOut, reloadUser, updateProfile }),
+    [status, user, signIn, signUp, signInWithGoogle, signOut, reloadUser, updateProfile],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
+  return ctx;
+}
+
+export const sessionsApi = {
+  list: () => api.request('GET', '/v1/auth/sessions', { schema: sessionListResponseSchema }),
+  revoke: (id: string) => api.request('DELETE', `/v1/auth/sessions/${id}`),
+};

@@ -2,8 +2,10 @@ import { readFileSync } from 'node:fs';
 
 import type { LiveResponse, ReadyResponse, VersionResponse } from '@limy/contracts';
 import { Controller, Get, HttpCode, HttpStatus, Inject, Res } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { Response } from 'express';
 
+import { Public } from '../auth/actor.js';
 import { ENV, type Env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -11,6 +13,8 @@ const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.ur
   version: string;
 };
 
+@Public()
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(
