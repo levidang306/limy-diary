@@ -11,7 +11,12 @@ type Item = { href: Href; label: string; icon: string; match: (p: string) => boo
 /** Web navigation (PRD §6): Home · My Diary · Our Diary · Memories · Export · Settings. */
 const ITEMS: Item[] = [
   { href: '/', label: 'Home', icon: 'home', match: (p) => p === '/' },
-  { href: '/diary', label: 'My Diary', icon: 'menu_book', match: (p) => p === '/diary' },
+  {
+    href: '/diary',
+    label: 'My Diary',
+    icon: 'menu_book',
+    match: (p) => p.startsWith('/diary') && !p.startsWith('/diary/our'),
+  },
   {
     href: '/diary/our',
     label: 'Our Diary',
@@ -107,7 +112,7 @@ export default function WebTabsLayout() {
         >
           a little diary for two
         </Text>
-        <Link href="/create" asChild>
+        <Link href="/diary/write" asChild>
           <Pressable accessibilityRole="link" style={styles.writeWrap}>
             <View style={[styles.write, { backgroundColor: c.primary }]}>
               <SymbolView name={{ web: 'edit' } as never} size={18} tintColor={c.textInverse} />

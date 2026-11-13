@@ -137,6 +137,8 @@ Use recovery code, or unlock from any still-logged-in device, then set a new pas
 
 ### 6.6 Writing entries
 
+_Implemented in M3 (personal):_ the client generates the entry id (UUIDv7) first, so the ciphertext's associated data binds it: payload `{v:1, title?, body, mood?}` is sealed with a fresh DEK under context `entry/<id>/1`; the DEK is wrapped with the UMK under `entry-dek/<id>/<umkVersion>`. Edits re-seal with the same DEK and a fresh nonce. Unsent edits are autosaved on the device sealed with the UMK (`local-draft/<id>`) — never plaintext — and wiped on sign-out or diary reset.
+
 - Personal: new DEK → encrypt payload → wrap DEK with UMK.
 - Shared: new DEK → encrypt payload → wrap DEK with CSK.
 - **Share a personal entry with partner** (explicit, confirmed action by the owner only): re-wrap the entry DEK with CSK and set scope = SHARED. Content is not re-encrypted; photos keys derive from DEK so they follow. "Unshare" re-wraps with UMK, but the UI warns the partner may already have seen or saved it.
@@ -146,6 +148,8 @@ Use recovery code, or unlock from any still-logged-in device, then set a new pas
 Leaving deletes the leaver's member key and membership server-side. Cryptographically we **cannot** revoke what the leaver already decrypted or cached; we state this. The remaining member's device rotates CSK on next open (new CSK v2, re-wrap all shared DEKs — cheap, DEKs are small) so any future entries are unreadable to the leaver even with a stale CSK.
 
 ### 6.8 Search
+
+_Implemented in M3:_ the first search downloads and decrypts all personal entries into memory for the session and matches accent- and case-insensitively (“da lat” finds “Đà Lạt”). No index is persisted yet; an encrypted on-device index is a later optimisation if diaries grow large.
 
 Client-side only. Decrypted entries are indexed locally (MiniSearch) and the index is stored encrypted with a key derived from UMK. Server can filter only by plaintext metadata (date, scope, author).
 

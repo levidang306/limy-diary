@@ -49,6 +49,16 @@ export const Errors = {
     ),
   reauthRequired: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'REAUTH_REQUIRED', 'Please sign in again to do this'),
+  entryExists: () =>
+    new ApiError(HttpStatus.CONFLICT, 'ENTRY_EXISTS', 'An entry with this id already exists'),
+  revisionConflict: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'REVISION_CONFLICT',
+      'This entry was changed on another device. Reload to see the latest version',
+    ),
+  entryDeleted: () =>
+    new ApiError(HttpStatus.CONFLICT, 'ENTRY_DELETED', 'This entry is in Recently deleted'),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

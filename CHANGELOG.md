@@ -4,6 +4,15 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 3 (personal diary)
+
+- API: `/v1/entries` — create (client ids, idempotent retries), list with keyset pagination and date filters, drafts, calendar day counts, optimistic-concurrency updates, Recently deleted with restore/purge and a 30-day automatic purge; diary reset also deletes personal entries. 9 new e2e tests incl. an owner-vs-stranger access matrix.
+- App: write/edit with mood and date picker, encrypted on-device autosave (survives offline, crashes and reloads), drafts screen ("not uploaded yet" + saved drafts), My Diary calendar with entry dots and month list, accent-insensitive on-device search, entry view, Recently deleted, recent entries on Home.
+
+### Fixed
+
+- Diary screens no longer loop requests (reads stopped signalling cache changes); a rate-limited or offline app start retries instead of signing the user out; rate-limit errors read "Too many requests" instead of "ThrottlerException".
+
 ### Added — Milestone 2 (diary encryption keys)
 
 - `@limy/crypto`: X25519 identity keypair at setup, UMK verifier (proof of key knowledge), passphrase re-wrap, recovery-code regeneration, sealed boxes, passphrase strength assessment (EN + VI aware).

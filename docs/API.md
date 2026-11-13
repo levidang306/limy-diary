@@ -71,18 +71,24 @@ The **UMK verifier** is BLAKE2b-keyed(UMK, "limy:kdf:umk-verifier:v1"). The serv
 | POST   | `/couples/current/leave`       | `{confirm: "LEAVE"}`                                                                                                                  |
 | POST   | `/couples/current/rotate-key`  | `{newCskVersion, memberWrappedCsk, rewraps:[{entryId, wrappedDek}]}` (paged)                                                          |
 
-## Entries
+## Entries (personal entries implemented in M3; shared entries arrive in M6)
 
-| GET | `/entries` | `?scope=personal|shared|all&status=draft|published&from&to&cursor&limit` → metadata + ciphertext + media refs |
-|---|---|---|
-| GET | `/entries/:id` | single entry incl. comments & reactions |
-| POST | `/entries` | `{scope, coupleSpaceId?, status, occurredOn, ciphertext, wrappedDek, wrapKeyVersion, mediaIds[]}` |
-| PATCH | `/entries/:id` | same fields + `revision` (author only) |
-| DELETE | `/entries/:id` | soft delete (author only) |
-| POST | `/entries/:id/share` | `{coupleSpaceId, wrappedDek, wrapKeyVersion}` personal → shared (author only, explicit) |
-| POST | `/entries/:id/unshare` | `{wrappedDek, wrapKeyVersion}` shared → personal (author only) |
-| POST | `/entries/rewrap` | batch `[{id, wrappedDek, wrapKeyVersion}]` for key rotation |
-| GET | `/timeline/summary` | `?granularity=month|year&scope` → `[{period, count, coverMediaId}]` |
+| Method | Path                   | Body / Notes                                                                                                                                                                                             |
+| ------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/entries`             | `?status=PUBLISHED\|DRAFT&deleted=true&from&to&cursor&limit≤100` → `{items, nextCursor}` newest first (keyset on `occurredOn, id`)                                                                       |
+| GET    | `/entries/days`        | `?from&to` → `{days: [{date, count}]}` for calendar dots (published, not deleted; no ciphertext)                                                                                                         |
+| GET    | `/entries/:id`         | single entry (also when in Recently deleted)                                                                                                                                                             |
+| POST   | `/entries`             | `{id (client UUID), scope: PERSONAL, status, occurredOn, ciphertext, wrappedDek, wrapKeyVersion}`; same upload retried → returns the entry; id reused → 409 `ENTRY_EXISTS`; no keys → 404 `KEYS_NOT_SET` |
+| PATCH  | `/entries/:id`         | `{revision, status?, occurredOn?, ciphertext?}` → 409 `REVISION_CONFLICT` / `ENTRY_DELETED`                                                                                                              |
+| DELETE | `/entries/:id`         | move to Recently deleted (idempotent)                                                                                                                                                                    |
+| POST   | `/entries/:id/restore` | back from Recently deleted                                                                                                                                                                               |
+| POST   | `/entries/:id/purge`   | delete forever (only from Recently deleted); everything is purged automatically after 30 days                                                                                                            |
+| POST   | `/entries/:id/share`   | M6: personal → shared (author only, explicit)                                                                                                                                                            |
+| POST   | `/entries/:id/unshare` | M6                                                                                                                                                                                                       |
+| POST   | `/entries/rewrap`      | later: key rotation                                                                                                                                                                                      |
+| GET    | `/timeline/summary`    | M7                                                                                                                                                                                                       |
+
+Another user's entry is always **404** (never 403). Resetting diary keys (`DELETE /keys`) deletes the personal entries they protected.
 
 ## Media
 

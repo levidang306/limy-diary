@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/card';
@@ -5,13 +6,27 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { spacing } from '@/theme';
 
-function Choice({ emoji, title, body }: { emoji: string; title: string; body: string }) {
+function Choice({
+  emoji,
+  title,
+  body,
+  onPress,
+  muted,
+}: {
+  emoji: string;
+  title: string;
+  body: string;
+  onPress?: () => void;
+  muted?: boolean;
+}) {
   return (
-    <Card onPress={() => {}} accessibilityLabel={title}>
+    <Card onPress={onPress} muted={muted} accessibilityLabel={title}>
       <View style={styles.row}>
         <Text style={styles.emoji}>{emoji}</Text>
         <View style={{ flex: 1, gap: spacing.xs }}>
-          <Text variant="heading">{title}</Text>
+          <Text variant="heading" color={muted ? 'textMuted' : 'text'}>
+            {title}
+          </Text>
           <Text color="textMuted">{body}</Text>
         </View>
       </View>
@@ -26,15 +41,14 @@ export default function CreateScreen() {
         emoji="🔒"
         title="Personal entry"
         body="Just for you. Your partner never sees it unless you choose to share."
+        onPress={() => router.push('/diary/write')}
       />
       <Choice
         emoji="💞"
         title="Shared memory"
-        body="For both of you — photos, a few words, a feeling."
+        body="For both of you — available once your partner has joined (coming soon)."
+        muted
       />
-      <Text variant="caption" color="textMuted" center>
-        Writing arrives in Milestone 3.
-      </Text>
     </Screen>
   );
 }

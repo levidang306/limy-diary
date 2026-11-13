@@ -20,6 +20,7 @@ import {
 import { api } from '@/lib/api';
 import { currentDevice } from '@/lib/device';
 import { keyStore } from '@/lib/key-store';
+import { localStore } from '@/lib/local-store';
 import { tokenStore } from '@/lib/token-store';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -47,11 +48,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus(session ? 'signedIn' : 'signedOut');
     });
     // Restore a previous session (refresh token in secure storage / HttpOnly cookie).
-    api.refresh().then(
-      (session) => !session && setStatus('signedOut'),
-      () => setStatus('signedOut'), // offline at launch: show sign-in; nothing is lost server-side
-    );
-    return off;
+    // A definite "no session" (401) shows sign-in at once. Transient failures (offline, rate limit,
+    // server restart) are retried with backoff so a hiccup at launch doesn't sign the user out.
+    let cancelled = false;
+    const restore = async () => {
+      for (const delay of [0, 1500, 4000, 8000]) {
+        if (delay) await new Promise((r) => setTimeout(r, delay));
+        if (cancelled) return;
+        try {
+          const session = await api.refresh();
+          if (!session && !cancelled) setStatus('signedOut');
+          return;
+        } catch {
+          // transient — try again
+        }
+      }
+      if (!cancelled) setStatus('signedOut');
+    };
+    restore();
+    return () => {
+      cancelled = true;
+      off();
+    };
   }, []);
 
   const signIn = useCallback(async (input: Omit<LoginRequest, 'device'>) => {
@@ -93,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // Shared/borrowed devices: don't leave diary keys behind after signing out.
     await keyStore.clearAll().catch(() => undefined);
+    await localStore.clear('draft.').catch(() => undefined);
     await api.clear();
   }, []);
 

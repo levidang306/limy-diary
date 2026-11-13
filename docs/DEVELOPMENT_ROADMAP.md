@@ -9,7 +9,8 @@ Status: v0.1 · 2026-11-13. Estimates assume one full-time developer; treat them
 | M0        | ✅ Done, except the native device benchmark | Web + Node crypto verified; iOS/Android dev builds pending (no Xcode/Android SDK on the dev machine) — see ENCRYPTION.md §12                                                                                |
 | M1        | ✅ Done (API + web verified in browser)     | Email/password, verification, reset, change, sessions/devices, rate limits, Google on the API. Deferred: Google button in the app (needs your OAuth client IDs), avatar upload → M4, account deletion → M10 |
 | M2        | ✅ Done (API + web verified in browser)     | Diary passphrase, recovery code, unlock on new device, change passphrase / new code, lock device, reset. Native device check pending (same as M0)                                                           |
-| M3        | Next                                        | Personal diary                                                                                                                                                                                              |
+| M3        | ✅ Done (API + web verified in browser)     | Write/edit/delete, mood, date, drafts (encrypted on-device autosave + synced), calendar, on-device search, Recently deleted                                                                                 |
+| M4        | Next                                        | Photos                                                                                                                                                                                                      |
 
 ## Ordering rationale
 

@@ -82,12 +82,16 @@ export class KeysService {
 
   /**
    * Last resort when both passphrase and recovery code are lost. Requires a sign-in on this session
-   * within the last 10 minutes. From M3 on this must also delete all personal encrypted content.
+   * within the last 10 minutes. Personal entries were encrypted under the lost UMK and can never be
+   * read again, so they are deleted with the keys.
    */
   async reset(userId: string, sessionId: string): Promise<void> {
     const session = await this.prisma.session.findUniqueOrThrow({ where: { id: sessionId } });
     if (Date.now() - session.createdAt.getTime() > RECENT_AUTH_MS) throw Errors.reauthRequired();
-    await this.prisma.userKeys.deleteMany({ where: { userId } });
+    await this.prisma.$transaction([
+      this.prisma.entry.deleteMany({ where: { authorId: userId, scope: 'PERSONAL' } }),
+      this.prisma.userKeys.deleteMany({ where: { userId } }),
+    ]);
   }
 
   private async assertProof(userId: string, verifier: string): Promise<void> {

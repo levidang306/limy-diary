@@ -1,3 +1,5 @@
+import { createLimyCrypto, type LimyCrypto } from '@limy/crypto';
+import sodium from 'libsodium-wrappers-sumo';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -128,4 +130,42 @@ export async function signup(
     body: res.body,
     res,
   };
+}
+
+// ---- E2EE helpers (real ciphertext, fast Argon2 cost) -----------------------------------
+
+export const FAST_KDF = { opsLimit: 1, memLimit: 8 * 1024 * 1024 };
+
+let cryptoInstance: LimyCrypto | null = null;
+export async function testCrypto(): Promise<LimyCrypto> {
+  if (!cryptoInstance) {
+    await sodium.ready;
+    cryptoInstance = createLimyCrypto(sodium);
+  }
+  return cryptoInstance;
+}
+
+/** Signed-up user with diary keys set up; returns the UMK so tests can encrypt like the app does. */
+export async function userWithKeys(ctx: TestContext) {
+  const c = await testCrypto();
+  const s = await signup(ctx);
+  const auth = { Authorization: `Bearer ${s.accessToken}` };
+  const me = (await ctx.http().get('/v1/me').set(auth).expect(200)).body as { id: string };
+  const { umk, upload: u } = c.setupUserKeys(me.id, 'violet harbour lantern morning', FAST_KDF);
+  await ctx
+    .http()
+    .put('/v1/keys')
+    .set(auth)
+    .send({
+      suite: u.suite,
+      umkVersion: u.umkVersion,
+      kdf: { salt: c.toB64(u.kdf.salt), opsLimit: u.kdf.opsLimit, memLimit: u.kdf.memLimit },
+      umkWrappedByPass: c.toB64(u.umkWrappedByPass),
+      umkWrappedByRecovery: c.toB64(u.umkWrappedByRecovery),
+      publicKey: c.toB64(u.publicKey),
+      privateKeyWrapped: c.toB64(u.privateKeyWrapped),
+      umkVerifier: c.toB64(u.umkVerifier),
+    })
+    .expect(200);
+  return { ...s, userId: me.id, umk, auth };
 }

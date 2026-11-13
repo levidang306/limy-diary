@@ -59,3 +59,4 @@ export const uuid = z.uuid();
 export const isoDate = z.iso.date();
 export * from './auth.js';
 export * from './keys.js';
+export * from './entries.js';

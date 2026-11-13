@@ -19,6 +19,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import { getCrypto, nextFrame } from '@/lib/crypto';
 import { keyStore } from '@/lib/key-store';
+import { localStore } from '@/lib/local-store';
 
 import { useAuth } from './auth-context';
 
@@ -259,6 +260,7 @@ export function KeysProvider({ children }: { children: ReactNode }) {
     const id = requireUser();
     await api.request('DELETE', '/v1/keys', { body: { confirm: RESET_DIARY_CONFIRMATION } });
     await keyStore.clear(id);
+    await localStore.clear(`draft.${id}.`).catch(() => undefined); // sealed with the old key
     setStatus('locked');
     await reloadUser(); // keysInitialized → false → needsSetup
   }, [requireUser, reloadUser, setStatus]);

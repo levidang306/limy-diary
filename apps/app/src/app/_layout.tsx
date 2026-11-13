@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { KeysProvider, useKeys } from '@/auth/keys-context';
+import { DiaryProvider } from '@/diary/diary-store';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -19,7 +20,9 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <KeysProvider>
-        <RootNavigator />
+        <DiaryProvider>
+          <RootNavigator />
+        </DiaryProvider>
       </KeysProvider>
     </AuthProvider>
   );

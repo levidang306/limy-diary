@@ -46,6 +46,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
         typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
       code = typeof obj.code === 'string' ? obj.code : (CODE_BY_STATUS[status] ?? 'ERROR');
       message = typeof obj.message === 'string' ? obj.message : exception.message;
+      if (status === HttpStatus.TOO_MANY_REQUESTS && code === 'RATE_LIMITED') {
+        message = 'Too many requests. Please wait a moment and try again.';
+      }
       if (Array.isArray(obj.message) || obj.issues) details = obj.issues ?? obj.message;
     } else {
       this.logger.error({ err: exception, requestId }, 'Unhandled error');
