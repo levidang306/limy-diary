@@ -11,17 +11,23 @@ import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { KeysProvider, useKeys } from '@/auth/keys-context';
+import { CoupleProvider } from '@/couple/couple-store';
 import { DiaryProvider } from '@/diary/diary-store';
+import { capturePendingInviteFromUrl } from '@/lib/pending-invite';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
+// An invite link may arrive before sign-in; remember its code before any redirect drops the URL.
+capturePendingInviteFromUrl();
 
 export default function RootLayout() {
   return (
     <AuthProvider>
       <KeysProvider>
         <DiaryProvider>
-          <RootNavigator />
+          <CoupleProvider>
+            <RootNavigator />
+          </CoupleProvider>
         </DiaryProvider>
       </KeysProvider>
     </AuthProvider>
@@ -82,6 +88,7 @@ function RootNavigator() {
         {/* Signed in and unlocked: the app. */}
         <Stack.Protected guard={unlocked}>
           <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="join" />
           <Stack.Screen
             name="lab/crypto"
             options={{ presentation: 'modal', headerShown: true, title: 'Crypto lab' }}

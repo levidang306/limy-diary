@@ -71,6 +71,59 @@ export const Errors = {
       'INVALID_MEDIA',
       'One or more photos are missing or not uploaded yet',
     ),
+  noCouple: () =>
+    new ApiError(HttpStatus.NOT_FOUND, 'NO_COUPLE', 'You are not in a couple space yet'),
+  alreadyInCouple: () =>
+    new ApiError(HttpStatus.CONFLICT, 'ALREADY_IN_COUPLE', 'You are already in a couple space'),
+  coupleFull: () =>
+    new ApiError(HttpStatus.CONFLICT, 'COUPLE_FULL', 'This couple space already has two people'),
+  emailNotVerified: () =>
+    new ApiError(
+      HttpStatus.FORBIDDEN,
+      'EMAIL_NOT_VERIFIED',
+      'Please confirm your email address first',
+    ),
+  inviteNotFound: () =>
+    new ApiError(
+      HttpStatus.NOT_FOUND,
+      'INVITE_NOT_FOUND',
+      'This invite code doesn’t exist or is no longer valid',
+    ),
+  inviteExpired: () =>
+    new ApiError(HttpStatus.GONE, 'INVITE_EXPIRED', 'This invite has expired. Ask for a new one'),
+  invalidInviteProof: () =>
+    new ApiError(HttpStatus.FORBIDDEN, 'INVALID_INVITE_CODE', 'That invite code isn’t right'),
+  ownInvite: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'OWN_INVITE',
+      'This is your own invite — send it to your partner',
+    ),
+  inviteCodeTaken: () => new ApiError(HttpStatus.CONFLICT, 'INVITE_CODE_TAKEN', 'Please try again'),
+  keyRotationRequired: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'KEY_ROTATION_REQUIRED',
+      'Your couple key must be renewed first',
+    ),
+  staleKeyVersion: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'STALE_KEY_VERSION',
+      'Your couple key changed. Reload and try again',
+    ),
+  partnerPresent: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'PARTNER_PRESENT',
+      'The key can only be renewed while you are alone in the space',
+    ),
+  reshareNotNeeded: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'RESHARE_NOT_NEEDED',
+      'Your partner already has the couple key',
+    ),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

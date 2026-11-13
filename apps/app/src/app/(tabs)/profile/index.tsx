@@ -76,7 +76,11 @@ export default function ProfileScreen() {
           detail="Passphrase, recovery code, lock this device"
           href="/profile/diary-lock"
         />
-        <Row title="Couple space" detail="Invite or manage your partner (Milestone 5)" />
+        <Row
+          title="Couple space"
+          detail="Your partner, the day you met, invites"
+          href="/profile/couple"
+        />
         <Row
           title="Photo storage"
           detail={

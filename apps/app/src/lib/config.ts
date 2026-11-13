@@ -6,3 +6,9 @@ export const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:400
   /\/$/,
   '',
 );
+
+/** Public web address used in invite links (the web app itself uses its own origin). */
+export const APP_URL = (process.env.EXPO_PUBLIC_APP_URL ?? 'https://app.limy.app').replace(
+  /\/$/,
+  '',
+);

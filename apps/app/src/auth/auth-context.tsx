@@ -112,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Shared/borrowed devices: don't leave diary keys behind after signing out.
     await keyStore.clearAll().catch(() => undefined);
     await localStore.clear('draft.').catch(() => undefined);
+    await localStore.clear('invite.').catch(() => undefined);
     await api.clear();
   }, []);
 

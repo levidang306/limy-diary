@@ -5,5 +5,9 @@ import { MediaModule } from '../media/media.module.js';
 import { KeysController } from './keys.controller.js';
 import { KeysService } from './keys.service.js';
 
-@Module({ imports: [MediaModule], controllers: [KeysController], providers: [KeysService] })
+@Module({
+  imports: [MediaModule],
+  controllers: [KeysController],
+  providers: [KeysService],
+})
 export class KeysModule {}

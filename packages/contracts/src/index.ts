@@ -61,3 +61,4 @@ export * from './auth.js';
 export * from './keys.js';
 export * from './entries.js';
 export * from './media.js';
+export * from './couples.js';

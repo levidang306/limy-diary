@@ -100,6 +100,11 @@ export class KeysService {
     await this.prisma.$transaction([
       this.prisma.entry.deleteMany({ where: { authorId: userId, scope: 'PERSONAL' } }),
       this.prisma.userKeys.deleteMany({ where: { userId } }),
+      // Their copy of the couple key was wrapped with the lost UMK: the partner must re-share it.
+      this.prisma.coupleMember.updateMany({
+        where: { userId, leftAt: null },
+        data: { wrappedCsk: null, sealedCsk: null },
+      }),
     ]);
   }
 

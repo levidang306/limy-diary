@@ -57,19 +57,24 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 
 The **UMK verifier** is BLAKE2b-keyed(UMK, "limy:kdf:umk-verifier:v1"). The server stores only its SHA-256, so a stolen login session (without the UMK) cannot replace the user's key wraps. Blob sizes are validated exactly (wrapped key = 73 bytes, public key/verifier = 32, salt = 16). `GET /me` now includes `keysInitialized`.
 
-## Couple space
+## Couple space (implemented in M5)
 
-| POST   | `/couples`                     | `{wrappedCsk, profileCipher}` → creates space with caller as OWNER (fails if caller already in a space)                               |
-| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/couples/current`             | space, members (id, displayName, avatar, joinedAt), own `wrappedCsk`, `profileCipher`                                                 |
-| PATCH  | `/couples/current/profile`     | `{profileCipher, cskVersion}`                                                                                                         |
-| POST   | `/couples/current/invites`     | `{lookupId, kdfSalt, wrappedCsk}` → `{inviteId, expiresAt}`                                                                           |
-| DELETE | `/couples/current/invites/:id` | revoke                                                                                                                                |
-| GET    | `/invites/:lookupId`           | public-ish (auth required): inviter name/avatar, expiry, `kdfSalt`, `wrappedCsk` (lookups rate-limited; 5 failed accepts lock invite) |
-| POST   | `/invites/:lookupId/accept`    | `{wrappedCsk (re-wrapped by own UMK)}`                                                                                                |
-| POST   | `/invites/:lookupId/decline`   | –                                                                                                                                     |
-| POST   | `/couples/current/leave`       | `{confirm: "LEAVE"}`                                                                                                                  |
-| POST   | `/couples/current/rotate-key`  | `{newCskVersion, memberWrappedCsk, rewraps:[{entryId, wrappedDek}]}` (paged)                                                          |
+| Method | Path                          | Body / Notes                                                                                                                                                                                           |
+| ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/couples/current`            | `{space{id,cskVersion,profileCipher,needsKeyRotation}, me{role,wrappedCsk,sealedCsk,cskVersion}, members[{userId,displayName,role,publicKey,keyStatus}], invite{lookupId,expiresAt}}`; 404 `NO_COUPLE` |
+| POST   | `/couples`                    | `{id (client UUID), wrappedCsk, profileCipher?}`; needs a confirmed email (403 `EMAIL_NOT_VERIFIED`) and diary keys; one active space per person (409 `ALREADY_IN_COUPLE`)                             |
+| PATCH  | `/couples/current/profile`    | `{cskVersion, profileCipher}` (409 `STALE_KEY_VERSION`)                                                                                                                                                |
+| POST   | `/couples/current/invites`    | `{lookupId, kdfSalt, wrappedCsk, proof}`; revokes any previous invite; 409 `COUPLE_FULL` / `KEY_ROTATION_REQUIRED` / `INVITE_CODE_TAKEN`                                                               |
+| DELETE | `/couples/current/invites`    | cancel the pending invite                                                                                                                                                                              |
+| GET    | `/invites/:lookupId`          | `{spaceId, inviterName, expiresAt, kdfSalt, wrappedCsk, cskVersion}`; 404 / 410 `INVITE_EXPIRED`; 20/min                                                                                               |
+| POST   | `/invites/:lookupId/accept`   | `{proof, wrappedCsk}`; wrong proof → 403 `INVALID_INVITE_CODE` (5 strikes revoke the invite); `OWN_INVITE`, `ALREADY_IN_COUPLE`, `COUPLE_FULL`                                                         |
+| POST   | `/invites/:lookupId/decline`  | `{proof}`                                                                                                                                                                                              |
+| POST   | `/couples/current/leave`      | `{confirm: "LEAVE"}`; immediate; last member out archives the space; otherwise sets `needsKeyRotation`                                                                                                 |
+| POST   | `/couples/current/rotate-key` | `{fromVersion, wrappedCsk, profileCipher?}`; only while alone (409 `PARTNER_PRESENT`); revokes open invites                                                                                            |
+| POST   | `/couples/current/reshare`    | `{userId, cskVersion, sealedCsk}` — CSK sealed to a partner who reset their diary (`keyStatus: NEEDS_RESHARE`)                                                                                         |
+| PUT    | `/couples/current/my-key`     | `{cskVersion, wrappedCsk}` — store your own UMK-wrapped copy (after opening a re-share)                                                                                                                |
+
+The invite code's last 12 characters (the secret) never reach the server; only its 4-char lookup id, the Argon2id salt, the wrapped CSK and a SHA-256 of a one-way proof are stored, and the wrapped CSK is erased once the invite is used, declined, revoked or expired. Everything about a space is resolved from the caller's own active membership — nothing is addressable by space id.
 
 ## Entries (personal entries implemented in M3; shared entries arrive in M6)
 

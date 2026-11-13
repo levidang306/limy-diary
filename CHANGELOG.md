@@ -4,6 +4,12 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 5 (couple space)
+
+- `@limy/crypto` couple module: invite codes (tolerant parsing), Argon2id invite keys with one-way proofs, CSK wrapping per member, encrypted couple profile, sealed-box re-share and safety codes.
+- API: `/v1/couples` (create, current, profile, invites, leave, rotate-key, reshare, my-key) and `/v1/invites/:lookupId` (view, accept, decline). Confirmed email + diary keys required; one active space per person; one live invite per space; 5-strike invite revocation; database-enforced uniqueness. 11 new e2e tests incl. isolation, leaving/rotation and re-share after a diary reset.
+- App: "Invite my partner" creates the space and code in one tap; share link/copy; invite links survive sign-up/sign-in; join screen with clear accept/decline; couple header with "N days together"; Settings → Couple space (names, start date, leave). Remaining partner's key is renewed automatically after the other leaves.
+
 ### Added — Milestone 4 (photos)
 
 - API: `/v1/media/uploads` (size-locked presigned PUTs to S3/R2, quota incl. pending uploads), `/v1/media/:id/complete`, `/v1/me/storage`; entries accept `mediaIds` and return signed ciphertext URLs; hourly sweep of abandoned/detached photos; purge and diary reset delete photo objects. 5 e2e tests against SeaweedFS with real ciphertext. CI starts SeaweedFS.

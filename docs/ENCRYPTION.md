@@ -135,6 +135,14 @@ Use recovery code, or unlock from any still-logged-in device, then set a new pas
 4. On accept: partner's device unwraps CSK with the secret, re-wraps it with their own UMK, uploads member key; server deletes the invite blob. Invites expire after 7 days and are single-use.
 5. Trust: the secret travels out-of-band (the couple shares it via their own chat), so a malicious server cannot substitute the CSK without knowing the secret. Optional later: "verify safety code" screen comparing a fingerprint of CSK on both phones.
 
+#### Implemented in M5 (differences from the plan above)
+
+- One code format for both link and typing: `LLLL-SSSS-SSSS-SSSS` (Crockford base32). `LLLL` = lookup id (server-visible); the 60-bit secret goes through Argon2id (3 × 64 MiB) with a per-invite salt to the invite key. Links are `/join#code=…` (fragment, never sent to a server).
+- Accept and decline require a **proof** = BLAKE2b(invite key, "invite-proof:v1"); the server stores SHA-256(proof) only. Someone who guesses a lookup id can't join or cancel the invite; 5 wrong proofs revoke it.
+- The client chooses the space id up front, so each member's CSK wrap is bound to `csk/<spaceId>:<userId>/<version>` from the first request.
+- Leaving erases the leaver's wrap immediately; the remaining member's app rotates to a new CSK automatically (re-sealing the profile) before any new invite can be made. Shared entries are re-wrapped as part of rotation from M6 on.
+- Partner-assisted recovery (§6.4) is live: after a diary reset the member's wrap is cleared (`NEEDS_RESHARE`); the partner's app offers to seal the CSK to the member's new identity key, showing a 12-digit safety code both can compare to rule out a substituted key.
+
 ### 6.6 Writing entries
 
 _Implemented in M3 (personal):_ the client generates the entry id (UUIDv7) first, so the ciphertext's associated data binds it: payload `{v:1, title?, body, mood?}` is sealed with a fresh DEK under context `entry/<id>/1`; the DEK is wrapped with the UMK under `entry-dek/<id>/<umkVersion>`. Edits re-seal with the same DEK and a fresh nonce. Unsent edits are autosaved on the device sealed with the UMK (`local-draft/<id>`) — never plaintext — and wiped on sign-out or diary reset.

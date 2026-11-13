@@ -522,3 +522,13 @@ export const BENCH_COSTS = [
   { label: 'strong (3 × 128 MiB)', opsLimit: 3, memLimit: 128 * 1024 * 1024 },
   { label: 'moderate (3 × 256 MiB)', opsLimit: 3, memLimit: 256 * 1024 * 1024 },
 ];
+export {
+  createCoupleCrypto,
+  InviteCodeError,
+  INVITE_CODE_LENGTH,
+  INVITE_KDF,
+  type CoupleCrypto,
+  type CoupleProfile,
+  type CreatedInvite,
+  type ParsedInviteCode,
+} from './couple.js';

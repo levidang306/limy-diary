@@ -63,6 +63,7 @@ model User {
   keys          UserKeys?
   entries       Entry[]
   media         Media[]
+  memberships   CoupleMember[]
 }
 
 model OAuthAccount {
@@ -152,23 +153,24 @@ enum EntryStatus {
 
 model Entry {
   /// Client-generated UUID (bound into the ciphertext's associated data).
-  id             String      @id @db.Uuid
-  authorId       String      @db.Uuid
+  id             String       @id @db.Uuid
+  authorId       String       @db.Uuid
   scope          EntryScope
   /// Required iff scope = SHARED (CHECK constraint in the migration). Relation added with couple spaces (M5).
-  coupleSpaceId  String?     @db.Uuid
-  status         EntryStatus @default(PUBLISHED)
+  coupleSpaceId  String?      @db.Uuid
+  status         EntryStatus  @default(PUBLISHED)
   /// Day the entry is about (writer's local date). Plaintext metadata for the timeline.
-  occurredOn     DateTime    @db.Date
+  occurredOn     DateTime     @db.Date
   ciphertext     Bytes
   wrappedDek     Bytes
   wrapKeyVersion Int
-  revision       Int         @default(1)
-  createdAt      DateTime    @default(now())
-  updatedAt      DateTime    @updatedAt
+  revision       Int          @default(1)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
   /// Soft delete ("Recently deleted"); purged after 30 days.
   deletedAt      DateTime?
-  author         User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  coupleSpace    CoupleSpace? @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
   media          Media[]
 
   @@index([authorId, scope, status, occurredOn(sort: Desc), id(sort: Desc)])
@@ -203,4 +205,83 @@ model Media {
   @@index([ownerId, status])
   @@index([entryId, position])
   @@index([entryId, createdAt])
+}
+
+// ---- Couple spaces (M5) --------------------------------------------------------------
+
+enum CoupleStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum MemberRole {
+  OWNER
+  MEMBER
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+model CoupleSpace {
+  id               String         @id @default(uuid(7)) @db.Uuid
+  status           CoupleStatus   @default(ACTIVE)
+  createdById      String         @db.Uuid
+  cskVersion       Int            @default(1)
+  /// AEAD(CSK): { startDate?, title? }
+  profileCipher    Bytes?
+  /// Set when a member leaves; the remaining member rotates the CSK before inviting anyone else.
+  needsKeyRotation Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  archivedAt       DateTime?
+  members          CoupleMember[]
+  invites          CoupleInvite[]
+  entries          Entry[]
+}
+
+model CoupleMember {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  coupleSpaceId String      @db.Uuid
+  userId        String      @db.Uuid
+  role          MemberRole
+  /// AEAD(member UMK, CSK). Null after the member reset their diary (key lost) until re-shared.
+  wrappedCsk    Bytes?
+  /// crypto_box_seal(member identity key, {spaceId, version, CSK}) from the partner (re-share).
+  sealedCsk     Bytes?
+  cskVersion    Int
+  joinedAt      DateTime    @default(now())
+  leftAt        DateTime?
+  coupleSpace   CoupleSpace @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([coupleSpaceId])
+  @@index([userId])
+}
+
+model CoupleInvite {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  coupleSpaceId  String       @db.Uuid
+  /// First 4 chars of the invite code (unique among PENDING invites — partial index in the migration).
+  lookupId       String       @db.VarChar(4)
+  createdById    String       @db.Uuid
+  cskVersion     Int
+  kdfSalt        Bytes
+  /// AEAD(invite key, CSK); cleared once the invite is no longer pending.
+  wrappedCsk     Bytes?
+  /// SHA-256 of the invite proof.
+  proofHash      String
+  status         InviteStatus @default(PENDING)
+  failedAttempts Int          @default(0)
+  expiresAt      DateTime
+  respondedById  String?      @db.Uuid
+  respondedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  coupleSpace    CoupleSpace  @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+
+  @@index([lookupId, status])
+  @@index([coupleSpaceId, status])
 }
