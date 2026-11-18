@@ -4,6 +4,12 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 8 (PDF memory books)
+
+- `@limy/pdf`: platform-agnostic memory-book builder on pdf-lib — two templates (Polaroid, Classic), cover with photo, optional dedication page, month sections, entries with date/mood/author labels, photo layouts (framed or plain, cropped rows), page numbers, closing page; Vietnamese-safe embedded fonts, unsupported characters dropped, progress + cancel. 9 unit tests incl. a 200-entry / 150-photo book.
+- App: Settings → Export our journey — My Diary · Our Memories · Our Complete Journey; all time, a year, a month or a date range; template, cover title, first-page message, photos on/off, days together. Generated on the device (download on web, share sheet on phones); unreadable entries and failed photos are reported, never silently dropped.
+- Metro config: resolve `tslib` to its ESM build (needed by pdf-lib on web).
+
 ### Added — Milestone 7 (memory timeline)
 
 - API: `GET /timeline/summary` — month or year buckets with entry and photo counts and up to four cover entries for collages, under the same access rules as entries. 3 new e2e tests (bucketing, drafts/deleted excluded, cover cap, Mine/Ours/All isolation).

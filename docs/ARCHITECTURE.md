@@ -55,11 +55,12 @@ Separate deployable (`admin.limy.app`), separate auth realm. A static SPA is eno
 
 ### 3.5 PDF generation
 
-`@react-pdf/renderer` templates in `@limy/pdf`, executed **on the client** (E2EE requires it):
+`@limy/pdf` builds memory books **on the client** (E2EE requires it) with [pdf-lib](https://pdf-lib.js.org) — chosen in M8 over `@react-pdf/renderer` because it is pure JavaScript (no WebView or Node polyfills on iOS/Android), runs unchanged in browsers, Hermes and Node tests, and embeds JPEG bytes without decoding them (flat memory with 150+ photos). Layout (word wrap, pagination, photo rows, two templates) is our own code in the package.
 
-- Web: runs natively in the browser → Blob download.
-- iOS/Android: runs inside a hidden WebView loaded with the same bundle (or Hermes with polyfills — spike in M8), file saved/shared via `expo-sharing`.
-  Alternative kept in reserve: HTML/CSS templates + `expo-print` on mobile.
+- Inputs: decrypted entries, the app's own fonts (Fraunces, Be Vietnam Pro — subset-embedded so Vietnamese prints correctly; characters a font can't draw, e.g. emoji, are left out), and a `loadPhoto` callback that downloads + decrypts one photo at a time.
+- Web: Blob download. iOS/Android: written to the app cache with `expo-file-system` and handed to the share sheet (`expo-sharing`); cached books are deleted when the Export screen closes.
+- Metro: `tslib` (pulled in by pdf-lib) is resolved to its pure-ESM build (`apps/app/metro.config.js`).
+- Measured: 200 entries / 150 photos → 186 pages in ~3.5 s (Node, unit test); 120 entries / 57 real encrypted photos → 51 pages in ~1.9 s in the web app, end to end. Phone timing to be measured on a device build.
 
 ### 3.6 Auth
 
@@ -81,7 +82,7 @@ limy/
 │  ├─ contracts/    Zod schemas + typed API client (shared)
 │  ├─ crypto/       E2EE primitives & key management (shared by app; test vectors run in Node CI)
 │  ├─ design/       Design tokens (colors, type, spacing, radii, motion)
-│  ├─ pdf/          Memory-book templates (@react-pdf/renderer)
+│  ├─ pdf/          Memory-book layout + templates (pdf-lib), runs on the client
 │  └─ config/       Shared tsconfig / eslint presets
 ├─ infra/
 │  ├─ docker-compose.yml   postgres, seaweedfs (S3), mailpit (local dev)

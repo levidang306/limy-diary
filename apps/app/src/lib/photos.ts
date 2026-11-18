@@ -204,3 +204,17 @@ export function previewUri(p: ProcessedPhoto): string {
     ? URL.createObjectURL(new Blob([p.thumb as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
     : `data:image/jpeg;base64,${bytesToBase64(p.thumb)}`;
 }
+
+/** Download and decrypt a photo's bytes (for the PDF book); nothing is cached. */
+export async function loadPhotoBytes(
+  c: LimyCrypto,
+  dek: Uint8Array,
+  id: string,
+  url: string,
+  variant: 'photo' | 'thumb',
+): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Photo download failed (${res.status})`);
+  const blob = new Uint8Array(await res.arrayBuffer());
+  return c.openFile(photoKey(c, dek, id), blob, { type: variant, id, keyVersion: 1 });
+}

@@ -173,6 +173,8 @@ Client-side only. Decrypted entries are indexed locally (MiniSearch) and the ind
 
 Generated on the device from decrypted content (`@limy/pdf` templates). The server never receives the PDF unless a future "print my book" feature explicitly asks the user to upload it, with consent text.
 
+_Implemented in M8:_ the app fetches the entries in scope through the normal API, decrypts them and their photos locally (photos one at a time, straight into the PDF) and saves or shares the file. A book can only contain what the exporting device can decrypt — your personal entries and the couple's shared ones — so a partner's personal entries can't be included by construction. The PDF itself is **not** encrypted; the app says so, keeps no copy (web: an in-memory Blob; phones: a cache file deleted when leaving the Export screen) and puts no names in its metadata (title and creator only).
+
 ### 6.10 Key rotation
 
 - UMK: rotation = generate new UMK, re-wrap all personal DEKs, identity key, member key. Offered on "I think my passphrase/recovery code leaked". Rare, client-driven, resumable.
@@ -203,6 +205,7 @@ We **must** also disclose:
 - **Web app:** the browser downloads Limy's JavaScript from our server each visit; a compromised server could ship malicious code. Native apps are signed and reviewed by app stores, which is stronger. Mitigations: strict CSP, no third-party scripts on app pages, Subresource Integrity, reproducible builds (later).
 - If you lose your diary passphrase, recovery code **and** all logged-in devices, your diary cannot be recovered by anyone.
 - What your partner has already seen cannot be "un-seen".
+- An exported PDF memory book is an ordinary, unencrypted file once you save or share it.
 
 We **must not** claim: "zero-knowledge" (we know metadata), "military-grade", or E2EE for anything listed in §7.
 

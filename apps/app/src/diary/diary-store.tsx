@@ -112,6 +112,8 @@ interface DiaryContextValue {
   get: (id: string) => DiaryEntry | undefined;
   fetchEntry: (id: string) => Promise<DiaryEntry>;
   listRange: (from: string, to: string, scope?: ListScope) => Promise<DiaryEntry[]>;
+  /** Every published entry in scope (optionally within dates), decrypted — for the PDF book. */
+  listAll: (scope: ListScope, from?: string, to?: string) => Promise<DiaryEntry[]>;
   listRecent: (limit: number, scope?: ListScope) => Promise<DiaryEntry[]>;
   /** One page of the published feed, newest first; `to` starts it on or before a day. */
   listPage: (q: {
@@ -274,6 +276,12 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
 
   const listRange = useCallback(
     (from: string, to: string, scope: ListScope = 'PERSONAL') => fetchAll({ from, to, scope }),
+    [fetchAll],
+  );
+
+  const listAll = useCallback(
+    (scope: ListScope, from?: string, to?: string) =>
+      fetchAll({ scope, ...(from ? { from } : {}), ...(to ? { to } : {}) }),
     [fetchAll],
   );
 
@@ -639,6 +647,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       get,
       fetchEntry,
       listRange,
+      listAll,
       listRecent,
       listPage,
       timelineSummary,
@@ -668,6 +677,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       get,
       fetchEntry,
       listRange,
+      listAll,
       listRecent,
       listPage,
       timelineSummary,

@@ -47,7 +47,12 @@
       ["react-native-libsodium", {}],
       "expo-font",
       "expo-secure-store",
-      ["expo-notifications", { "color": "#C8566E" }],
+      [
+        "expo-notifications",
+        {
+          "color": "#C8566E"
+        }
+      ],
       [
         "expo-image-picker",
         {
@@ -55,7 +60,9 @@
           "cameraPermission": "Limy lets you take photos for your diary. They are encrypted on your device before upload.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true,
