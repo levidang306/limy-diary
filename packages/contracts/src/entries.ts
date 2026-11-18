@@ -23,19 +23,26 @@ const ciphertext = z
   .min(70)
   .max(MAX_ENTRY_CIPHERTEXT_B64, 'entry is too long');
 
-export const createEntryRequestSchema = z.strictObject({
-  /** Client-generated UUID: lets the ciphertext be bound to its id before upload, and makes retries idempotent. */
-  id: z.uuid(),
-  /** Shared entries arrive with couple spaces (M6). */
-  scope: z.literal('PERSONAL'),
-  status: entryStatusSchema,
-  occurredOn: dateOnly,
-  ciphertext,
-  wrappedDek: wrappedKeySchema,
-  wrapKeyVersion: z.number().int().min(1),
-  /** Uploaded (READY) photos to attach, in display order. */
-  mediaIds: mediaIdsSchema.default([]),
-});
+export const createEntryRequestSchema = z
+  .strictObject({
+    /** Client-generated UUID: lets the ciphertext be bound to its id before upload, and makes retries idempotent. */
+    id: z.uuid(),
+    /** PERSONAL: DEK wrapped with the author's UMK. SHARED: DEK wrapped with the couple key (CSK). */
+    scope: entryScopeSchema,
+    /** Required for SHARED (must be the caller's active space); forbidden for PERSONAL. */
+    coupleSpaceId: z.uuid().optional(),
+    status: entryStatusSchema,
+    occurredOn: dateOnly,
+    ciphertext,
+    wrappedDek: wrappedKeySchema,
+    wrapKeyVersion: z.number().int().min(1),
+    /** Uploaded (READY) photos to attach, in display order. */
+    mediaIds: mediaIdsSchema.default([]),
+  })
+  .refine((v) => (v.scope === 'SHARED') === !!v.coupleSpaceId, {
+    message: 'coupleSpaceId is required for shared entries and not allowed for personal ones',
+    path: ['coupleSpaceId'],
+  });
 export type CreateEntryRequest = z.infer<typeof createEntryRequestSchema>;
 
 export const updateEntryRequestSchema = z
@@ -62,6 +69,7 @@ export const entrySchema = z.object({
   id: z.uuid(),
   authorId: z.uuid(),
   scope: entryScopeSchema,
+  coupleSpaceId: z.uuid().nullable(),
   status: entryStatusSchema,
   occurredOn: dateOnly,
   ciphertext: z.string(),
@@ -72,10 +80,17 @@ export const entrySchema = z.object({
   updatedAt: z.iso.datetime(),
   deletedAt: z.iso.datetime().nullable(),
   media: z.array(entryMediaSchema),
+  /** Shared entries only (empty for personal ones). */
+  reactions: z.array(z.object({ userId: z.uuid(), kind: z.string() })),
+  commentCount: z.number().int(),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
+/** PERSONAL = my own personal entries; SHARED = everything in my active couple space; ALL = both. */
+export const entryListScopeSchema = z.enum(['PERSONAL', 'SHARED', 'ALL']);
+
 export const listEntriesQuerySchema = z.object({
+  scope: entryListScopeSchema.default('PERSONAL'),
   status: entryStatusSchema.default('PUBLISHED'),
   /** `true` lists "Recently deleted" (soft-deleted, purged after 30 days). */
   deleted: z
@@ -95,7 +110,11 @@ export const entryListResponseSchema = z.object({
 });
 export type EntryListResponse = z.infer<typeof entryListResponseSchema>;
 
-export const entryDaysQuerySchema = z.object({ from: dateOnly, to: dateOnly });
+export const entryDaysQuerySchema = z.object({
+  from: dateOnly,
+  to: dateOnly,
+  scope: entryListScopeSchema.default('PERSONAL'),
+});
 export const entryDaysResponseSchema = z.object({
   days: z.array(z.object({ date: dateOnly, count: z.number().int() })),
 });
@@ -119,3 +138,66 @@ export const entryPayloadSchema = z.object({
   media: z.array(payloadMediaSchema).max(10).optional(),
 });
 export type EntryPayload = z.infer<typeof entryPayloadSchema>;
+
+// ---- sharing ---------------------------------------------------------------------
+
+/** Personal → shared (author only, explicit): the DEK is re-wrapped with the CSK; content is untouched. */
+export const shareEntryRequestSchema = z.strictObject({
+  revision: z.number().int().min(1),
+  coupleSpaceId: z.uuid(),
+  wrappedDek: wrappedKeySchema,
+  wrapKeyVersion: z.number().int().min(1),
+});
+export type ShareEntryRequest = z.infer<typeof shareEntryRequestSchema>;
+
+/** Shared → personal (author only): DEK re-wrapped with the UMK; reactions and comments are removed. */
+export const unshareEntryRequestSchema = z.strictObject({
+  revision: z.number().int().min(1),
+  wrappedDek: wrappedKeySchema,
+  wrapKeyVersion: z.number().int().min(1),
+});
+export type UnshareEntryRequest = z.infer<typeof unshareEntryRequestSchema>;
+
+// ---- reactions & comments (shared entries) --------------------------------------------
+
+export const reactionKindSchema = z.enum(['heart', 'hug', 'laugh', 'wow', 'cry']);
+export type ReactionKind = z.infer<typeof reactionKindSchema>;
+export const REACTION_EMOJI: Record<ReactionKind, string> = {
+  heart: '❤️',
+  hug: '🤗',
+  laugh: '😂',
+  wow: '😮',
+  cry: '🥲',
+};
+
+const commentCipher = z
+  .string()
+  .regex(/^[A-Za-z0-9_-]+$/, 'must be base64url')
+  .min(60)
+  .max(12_000);
+
+export const createCommentRequestSchema = z.strictObject({
+  id: z.uuid(),
+  ciphertext: commentCipher,
+});
+export type CreateCommentRequest = z.infer<typeof createCommentRequestSchema>;
+export const updateCommentRequestSchema = z.strictObject({ ciphertext: commentCipher });
+export type UpdateCommentRequest = z.infer<typeof updateCommentRequestSchema>;
+
+export const commentSchema = z.object({
+  id: z.uuid(),
+  entryId: z.uuid(),
+  authorId: z.uuid(),
+  ciphertext: z.string(),
+  createdAt: z.iso.datetime(),
+  editedAt: z.iso.datetime().nullable(),
+});
+export type Comment = z.infer<typeof commentSchema>;
+export const commentListResponseSchema = z.object({ items: z.array(commentSchema) });
+
+/** Plaintext inside a comment's ciphertext (sealed with the entry's DEK). */
+export const commentPayloadSchema = z.object({
+  v: z.literal(1),
+  text: z.string().min(1).max(2000),
+});
+export type CommentPayload = z.infer<typeof commentPayloadSchema>;

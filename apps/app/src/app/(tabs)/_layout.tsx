@@ -1,10 +1,12 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { usePushNotifications } from '@/lib/push';
 import { useTheme } from '@/theme';
 
 /** iOS / Android: native tab bar — Home · Diary · ＋ · Memories · Profile (PRD §6). */
 export default function TabsLayout() {
   const { c } = useTheme();
+  usePushNotifications();
   return (
     <NativeTabs
       backgroundColor={c.tabBar}

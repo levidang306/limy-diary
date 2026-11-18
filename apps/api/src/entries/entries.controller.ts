@@ -2,11 +2,15 @@ import {
   createEntryRequestSchema,
   entryDaysQuerySchema,
   listEntriesQuerySchema,
+  shareEntryRequestSchema,
+  unshareEntryRequestSchema,
   updateEntryRequestSchema,
   type CreateEntryRequest,
   type Entry,
   type EntryDaysResponse,
   type EntryListResponse,
+  type ShareEntryRequest,
+  type UnshareEntryRequest,
   type UpdateEntryRequest,
 } from '@limy/contracts';
 import {
@@ -45,7 +49,7 @@ export class EntriesController {
     @CurrentActor() actor: Actor,
     @Query({ schema: entryDaysQuerySchema }) query: z.output<typeof entryDaysQuerySchema>,
   ): Promise<EntryDaysResponse> {
-    return this.entries.days(actor.userId, query.from, query.to);
+    return this.entries.days(actor.userId, query.from, query.to, query.scope);
   }
 
   @Get(':id')
@@ -86,5 +90,25 @@ export class EntriesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async purge(@CurrentActor() actor: Actor, @Param('id', idParam) id: string): Promise<void> {
     await this.entries.purge(actor.userId, id);
+  }
+
+  @Post(':id/share')
+  @HttpCode(HttpStatus.OK)
+  share(
+    @CurrentActor() actor: Actor,
+    @Param('id', idParam) id: string,
+    @Body({ schema: shareEntryRequestSchema }) body: ShareEntryRequest,
+  ): Promise<Entry> {
+    return this.entries.share(actor.userId, id, body);
+  }
+
+  @Post(':id/unshare')
+  @HttpCode(HttpStatus.OK)
+  unshare(
+    @CurrentActor() actor: Actor,
+    @Param('id', idParam) id: string,
+    @Body({ schema: unshareEntryRequestSchema }) body: UnshareEntryRequest,
+  ): Promise<Entry> {
+    return this.entries.unshare(actor.userId, id, body);
   }
 }

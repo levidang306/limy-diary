@@ -36,13 +36,13 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 
 ## Me / Profile
 
-| GET    | `/me`                  | ✅ M1: profile (`couple summary` and `keysInitialized` arrive with M2/M5) |
-| ------ | ---------------------- | ------------------------------------------------------------------------- |
-| PATCH  | `/me`                  | ✅ M1: `{displayName?, locale?: en\|vi, timezone?}`                       |
-| POST   | `/me/avatar`           | M4 (needs object storage): presigned upload, server re-encodes to 256 px  |
-| DELETE | `/me`                  | M10: starts 30-day deletion (requires recent login)                       |
-| POST   | `/me/push-devices`     | `{expoToken, platform}`                                                   |
-| DELETE | `/me/push-devices/:id` | –                                                                         |
+| GET    | `/me`                     | ✅ M1: profile (`couple summary` and `keysInitialized` arrive with M2/M5)                                    |
+| ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| PATCH  | `/me`                     | ✅ M1: `{displayName?, locale?: en\|vi, timezone?}`                                                          |
+| POST   | `/me/avatar`              | M4 (needs object storage): presigned upload, server re-encodes to 256 px                                     |
+| DELETE | `/me`                     | M10: starts 30-day deletion (requires recent login)                                                          |
+| PUT    | `/me/push-devices`        | ✅ M6: `{token: ExponentPushToken[…], platform: IOS\|ANDROID}` (upsert; a token moves to the signed-in user) |
+| DELETE | `/me/push-devices/:token` | ✅ M6: the app calls it on sign-out                                                                          |
 
 ## Keys (implemented in M2 — E2EE blobs; the server never interprets them)
 
@@ -59,41 +59,42 @@ The **UMK verifier** is BLAKE2b-keyed(UMK, "limy:kdf:umk-verifier:v1"). The serv
 
 ## Couple space (implemented in M5)
 
-| Method | Path                          | Body / Notes                                                                                                                                                                                           |
-| ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| GET    | `/couples/current`            | `{space{id,cskVersion,profileCipher,needsKeyRotation}, me{role,wrappedCsk,sealedCsk,cskVersion}, members[{userId,displayName,role,publicKey,keyStatus}], invite{lookupId,expiresAt}}`; 404 `NO_COUPLE` |
-| POST   | `/couples`                    | `{id (client UUID), wrappedCsk, profileCipher?}`; needs a confirmed email (403 `EMAIL_NOT_VERIFIED`) and diary keys; one active space per person (409 `ALREADY_IN_COUPLE`)                             |
-| PATCH  | `/couples/current/profile`    | `{cskVersion, profileCipher}` (409 `STALE_KEY_VERSION`)                                                                                                                                                |
-| POST   | `/couples/current/invites`    | `{lookupId, kdfSalt, wrappedCsk, proof}`; revokes any previous invite; 409 `COUPLE_FULL` / `KEY_ROTATION_REQUIRED` / `INVITE_CODE_TAKEN`                                                               |
-| DELETE | `/couples/current/invites`    | cancel the pending invite                                                                                                                                                                              |
-| GET    | `/invites/:lookupId`          | `{spaceId, inviterName, expiresAt, kdfSalt, wrappedCsk, cskVersion}`; 404 / 410 `INVITE_EXPIRED`; 20/min                                                                                               |
-| POST   | `/invites/:lookupId/accept`   | `{proof, wrappedCsk}`; wrong proof → 403 `INVALID_INVITE_CODE` (5 strikes revoke the invite); `OWN_INVITE`, `ALREADY_IN_COUPLE`, `COUPLE_FULL`                                                         |
-| POST   | `/invites/:lookupId/decline`  | `{proof}`                                                                                                                                                                                              |
-| POST   | `/couples/current/leave`      | `{confirm: "LEAVE"}`; immediate; last member out archives the space; otherwise sets `needsKeyRotation`                                                                                                 |
-| POST   | `/couples/current/rotate-key` | `{fromVersion, wrappedCsk, profileCipher?}`; only while alone (409 `PARTNER_PRESENT`); revokes open invites                                                                                            |
-| POST   | `/couples/current/reshare`    | `{userId, cskVersion, sealedCsk}` — CSK sealed to a partner who reset their diary (`keyStatus: NEEDS_RESHARE`)                                                                                         |
-| PUT    | `/couples/current/my-key`     | `{cskVersion, wrappedCsk}` — store your own UMK-wrapped copy (after opening a re-share)                                                                                                                |
+| Method | Path                          | Body / Notes                                                                                                                                                                                                                  |
+| ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/couples/current`            | `{space{id,cskVersion,profileCipher,needsKeyRotation}, me{role,wrappedCsk,sealedCsk,cskVersion}, members[{userId,displayName,role,publicKey,keyStatus}], invite{lookupId,expiresAt}}`; 404 `NO_COUPLE`                        |
+| POST   | `/couples`                    | `{id (client UUID), wrappedCsk, profileCipher?}`; needs a confirmed email (403 `EMAIL_NOT_VERIFIED`) and diary keys; one active space per person (409 `ALREADY_IN_COUPLE`)                                                    |
+| PATCH  | `/couples/current/profile`    | `{cskVersion, profileCipher}` (409 `STALE_KEY_VERSION`)                                                                                                                                                                       |
+| POST   | `/couples/current/invites`    | `{lookupId, kdfSalt, wrappedCsk, proof}`; revokes any previous invite; 409 `COUPLE_FULL` / `KEY_ROTATION_REQUIRED` / `INVITE_CODE_TAKEN`                                                                                      |
+| DELETE | `/couples/current/invites`    | cancel the pending invite                                                                                                                                                                                                     |
+| GET    | `/invites/:lookupId`          | `{spaceId, inviterName, expiresAt, kdfSalt, wrappedCsk, cskVersion}`; 404 / 410 `INVITE_EXPIRED`; 20/min                                                                                                                      |
+| POST   | `/invites/:lookupId/accept`   | `{proof, wrappedCsk}`; wrong proof → 403 `INVALID_INVITE_CODE` (5 strikes revoke the invite); `OWN_INVITE`, `ALREADY_IN_COUPLE`, `COUPLE_FULL`                                                                                |
+| POST   | `/invites/:lookupId/decline`  | `{proof}`                                                                                                                                                                                                                     |
+| POST   | `/couples/current/leave`      | `{confirm: "LEAVE"}`; immediate; last member out archives the space; otherwise sets `needsKeyRotation`                                                                                                                        |
+| POST   | `/couples/current/rotate-key` | `{fromVersion, wrappedCsk, profileCipher?, rewraps: [{entryId, wrappedDek}]}`; only while alone (409 `PARTNER_PRESENT`); `rewraps` must cover every shared entry of the space (409 `REWRAP_INCOMPLETE`); revokes open invites |
+| GET    | `/couples/current/entry-keys` | M6: `{cskVersion, items: [{entryId, wrappedDek, wrapKeyVersion}]}` — every shared entry's CSK-wrapped key (incl. drafts and Recently deleted), for rotation                                                                   |
+| POST   | `/couples/current/reshare`    | `{userId, cskVersion, sealedCsk}` — CSK sealed to a partner who reset their diary (`keyStatus: NEEDS_RESHARE`)                                                                                                                |
+| PUT    | `/couples/current/my-key`     | `{cskVersion, wrappedCsk}` — store your own UMK-wrapped copy (after opening a re-share)                                                                                                                                       |
 
 The invite code's last 12 characters (the secret) never reach the server; only its 4-char lookup id, the Argon2id salt, the wrapped CSK and a SHA-256 of a one-way proof are stored, and the wrapped CSK is erased once the invite is used, declined, revoked or expired. Everything about a space is resolved from the caller's own active membership — nothing is addressable by space id.
 
-## Entries (personal entries implemented in M3; shared entries arrive in M6)
+## Entries (personal entries implemented in M3; shared entries in M6)
 
-| Method | Path                   | Body / Notes                                                                                                                                                                                             |
-| ------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/entries`             | `?status=PUBLISHED\|DRAFT&deleted=true&from&to&cursor&limit≤100` → `{items, nextCursor}` newest first (keyset on `occurredOn, id`)                                                                       |
-| GET    | `/entries/days`        | `?from&to` → `{days: [{date, count}]}` for calendar dots (published, not deleted; no ciphertext)                                                                                                         |
-| GET    | `/entries/:id`         | single entry (also when in Recently deleted)                                                                                                                                                             |
-| POST   | `/entries`             | `{id (client UUID), scope: PERSONAL, status, occurredOn, ciphertext, wrappedDek, wrapKeyVersion}`; same upload retried → returns the entry; id reused → 409 `ENTRY_EXISTS`; no keys → 404 `KEYS_NOT_SET` |
-| PATCH  | `/entries/:id`         | `{revision, status?, occurredOn?, ciphertext?}` → 409 `REVISION_CONFLICT` / `ENTRY_DELETED`                                                                                                              |
-| DELETE | `/entries/:id`         | move to Recently deleted (idempotent)                                                                                                                                                                    |
-| POST   | `/entries/:id/restore` | back from Recently deleted                                                                                                                                                                               |
-| POST   | `/entries/:id/purge`   | delete forever (only from Recently deleted); everything is purged automatically after 30 days                                                                                                            |
-| POST   | `/entries/:id/share`   | M6: personal → shared (author only, explicit)                                                                                                                                                            |
-| POST   | `/entries/:id/unshare` | M6                                                                                                                                                                                                       |
-| POST   | `/entries/rewrap`      | later: key rotation                                                                                                                                                                                      |
-| GET    | `/timeline/summary`    | M7                                                                                                                                                                                                       |
+| Method | Path                   | Body / Notes                                                                                                                                                                                                                                                                                                                                      |
+| ------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/entries`             | `?scope=PERSONAL\|SHARED\|ALL&status=PUBLISHED\|DRAFT&deleted=true&from&to&cursor&limit≤100` → `{items, nextCursor}` newest first (keyset on `occurredOn, id`). `SHARED` = the caller's current couple space                                                                                                                                      |
+| GET    | `/entries/days`        | `?from&to&scope` → `{days: [{date, count}]}` for calendar dots (published, not deleted; no ciphertext)                                                                                                                                                                                                                                            |
+| GET    | `/entries/:id`         | single entry (also when in Recently deleted)                                                                                                                                                                                                                                                                                                      |
+| POST   | `/entries`             | `{id (client UUID), scope, coupleSpaceId (SHARED only), status, occurredOn, ciphertext, wrappedDek, wrapKeyVersion}`; same upload retried → returns the entry; id reused → 409 `ENTRY_EXISTS`; no keys → 404 `KEYS_NOT_SET`; SHARED needs your current space (404 / `NO_COUPLE`) and `wrapKeyVersion` = its CSK version (409 `STALE_KEY_VERSION`) |
+| PATCH  | `/entries/:id`         | `{revision, status?, occurredOn?, ciphertext?}` → 409 `REVISION_CONFLICT` / `ENTRY_DELETED`                                                                                                                                                                                                                                                       |
+| DELETE | `/entries/:id`         | move to Recently deleted (idempotent)                                                                                                                                                                                                                                                                                                             |
+| POST   | `/entries/:id/restore` | back from Recently deleted                                                                                                                                                                                                                                                                                                                        |
+| POST   | `/entries/:id/purge`   | delete forever (only from Recently deleted); everything is purged automatically after 30 days                                                                                                                                                                                                                                                     |
+| POST   | `/entries/:id/share`   | ✅ M6: `{revision, coupleSpaceId, wrappedDek, wrapKeyVersion}` — personal → shared (author only); only the key wrap changes                                                                                                                                                                                                                       |
+| POST   | `/entries/:id/unshare` | ✅ M6: `{revision, wrappedDek, wrapKeyVersion}` — back to personal (author only); its reactions and comments are deleted                                                                                                                                                                                                                          |
+| POST   | `/entries/rewrap`      | later: key rotation                                                                                                                                                                                                                                                                                                                               |
+| GET    | `/timeline/summary`    | M7                                                                                                                                                                                                                                                                                                                                                |
 
-Another user's entry is always **404** (never 403). Resetting diary keys (`DELETE /keys`) deletes the personal entries they protected.
+Another user's entry is always **404** (never 403). Read access: your own personal entries, plus **published, not deleted** shared entries of the couple space you are in now (shared drafts and Recently deleted stay the author's). Write access (edit, delete, restore, purge, share/unshare): the author only, and for shared entries only while still in that space — someone who leaves loses access to all of the space's memories, including the ones they wrote. Entries also return `authorId`, `coupleSpaceId`, `reactions: [{userId, kind}]` and `commentCount`. Resetting diary keys (`DELETE /keys`) deletes the personal entries they protected.
 
 ## Media (implemented in M4)
 
@@ -105,14 +106,18 @@ Another user's entry is always **404** (never 403). Resetting diary keys (`DELET
 
 Photos are attached through entries: `mediaIds` (display order) on `POST /entries` and `PATCH /entries/:id` (replaces the set). Only your own READY, unattached photos can be attached (422 `INVALID_MEDIA`). Entries return `media: [{id, position, byteSize, url, thumbUrl, expiresAt}]` with 15-minute signed GET URLs to the **ciphertext**. Unattached uploads and photos removed from an entry are deleted after 24 h; purging an entry deletes its photos immediately.
 
-## Social
+## Social (implemented in M6 — shared entries only)
 
-| PUT    | `/entries/:id/reactions/:kind` | idempotent add         |
-| ------ | ------------------------------ | ---------------------- |
-| DELETE | `/entries/:id/reactions/:kind` | remove own             |
-| POST   | `/entries/:id/comments`        | `{ciphertext}`         |
-| PATCH  | `/comments/:id`                | author                 |
-| DELETE | `/comments/:id`                | author or entry author |
+| Method | Path                           | Body / Notes                                                                                            |
+| ------ | ------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| PUT    | `/entries/:id/reactions/:kind` | idempotent add; `kind` ∈ heart, hug, laugh, wow, cry (422 otherwise); no push                           |
+| DELETE | `/entries/:id/reactions/:kind` | remove your own                                                                                         |
+| GET    | `/entries/:id/comments`        | `{items: [{id, entryId, authorId, ciphertext, createdAt, editedAt}]}` oldest first                      |
+| POST   | `/entries/:id/comments`        | `{id (client UUID), ciphertext}` — sealed with the entry's DEK; idempotent; notifies the entry's author |
+| PATCH  | `/comments/:id`                | `{ciphertext}` — comment author only                                                                    |
+| DELETE | `/comments/:id`                | comment author or entry author; soft delete, ciphertext erased                                          |
+
+Push notifications are content-free: `"<name> shared a new memory 💌"` (a shared entry is published) and `"<name> left a note on a memory"` (to the entry's author), with `data: {type, entryId}` only. Tokens Expo reports as `DeviceNotRegistered` are deleted.
 
 ## Reports
 

@@ -4,6 +4,15 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 6 (shared diary)
+
+- API: shared entries (`scope=SHARED` with the couple key), `scope` filter on lists and calendar days, `POST /entries/:id/share|unshare`, reactions and encrypted comments (`/entries/:id/reactions/:kind`, `/entries/:id/comments`, `/comments/:id`), push-device registration and content-free Expo push notifications, `GET /couples/current/entry-keys`; key rotation now requires re-wrapping every shared entry. Access rules live in the queries: partners read only published shared entries of their current space, only authors write, leavers lose access. 9 new e2e tests (partner isolation for personal entries, author-only writes, share/unshare, reactions/comments rules, notification content, rotation).
+- App: Our Diary (calendar + shared memories with author), "Shared memory" in Write, Share with partner / Make private on your entries (with confirmations), reactions and notes on shared memories, shared entries on Home, push registration on iOS/Android with tap-to-open.
+
+### Fixed
+
+- Shared memories showed as unreadable when a screen loaded before the couple key was ready.
+
 ### Added — Milestone 5 (couple space)
 
 - `@limy/crypto` couple module: invite codes (tolerant parsing), Argon2id invite keys with one-way proofs, CSK wrapping per member, encrypted couple profile, sealed-box re-share and safety codes.

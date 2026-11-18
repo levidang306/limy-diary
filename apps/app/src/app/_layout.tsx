@@ -24,11 +24,12 @@ export default function RootLayout() {
   return (
     <AuthProvider>
       <KeysProvider>
-        <DiaryProvider>
-          <CoupleProvider>
+        {/* The diary needs the couple key to open shared entries. */}
+        <CoupleProvider>
+          <DiaryProvider>
             <RootNavigator />
-          </CoupleProvider>
-        </DiaryProvider>
+          </DiaryProvider>
+        </CoupleProvider>
       </KeysProvider>
     </AuthProvider>
   );

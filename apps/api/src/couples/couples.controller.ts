@@ -98,6 +98,11 @@ export class CouplesController {
     return this.couples.rotate(a.userId, body);
   }
 
+  @Get('couples/current/entry-keys')
+  entryKeys(@CurrentActor() a: Actor) {
+    return this.couples.entryKeys(a.userId);
+  }
+
   @Post('couples/current/reshare')
   @HttpCode(HttpStatus.NO_CONTENT)
   async reshare(

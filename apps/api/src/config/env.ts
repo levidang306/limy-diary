@@ -65,6 +65,9 @@ export const envSchema = z.object({
     .positive()
     .default(2 * 1024 * 1024 * 1024),
 
+  /** Optional Expo access token (enhanced push security). */
+  EXPO_ACCESS_TOKEN: z.string().optional(),
+
   /** Reject passwords found in public breaches (HIBP k-anonymity range API; fails open). */
   PASSWORD_BREACH_CHECK: bool(true),
 });

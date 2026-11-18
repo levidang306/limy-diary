@@ -1,6 +1,7 @@
 import {
   MAX_MEDIA_PER_ENTRY,
   type EntryMedia,
+  type EntryScope,
   type EntryPayload,
   type PayloadMedia,
 } from '@limy/contracts';
@@ -19,6 +20,7 @@ import { Notice } from '@/components/notice';
 import { EncryptedImage } from '@/components/photo-thumb';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
 import { ApiError } from '@/lib/api';
 import { getCrypto } from '@/lib/crypto';
@@ -61,15 +63,19 @@ interface EditorPhoto {
 }
 
 /**
- * Write or edit a personal entry. Every change is autosaved to this device (sealed with the diary key)
+ * Write or edit an entry — personal, or shared with your partner (`?scope=shared`).
+ * Personal entries' keys are wrapped with your diary key; shared ones' with the couple key.
+ * Every change is autosaved to this device (sealed with the diary key)
  * so nothing is lost offline or on a crash; "Save" uploads it encrypted. Photos are resized, stripped of
  * EXIF, encrypted with a key derived from this entry's key and uploaded straight to storage.
  */
 export default function WriteEntry() {
-  const params = useLocalSearchParams<{ id?: string; date?: string }>();
+  const params = useLocalSearchParams<{ id?: string; date?: string; scope?: string }>();
   const { c } = useTheme();
   const { user } = useAuth();
   const diary = useDiary();
+  const couple = useCouple();
+  const [scope, setScope] = useState<EntryScope>(params.scope === 'shared' ? 'SHARED' : 'PERSONAL');
 
   const [id, setId] = useState<string | null>(params.id ?? null);
   const [dek, setDek] = useState<Uint8Array | null>(null);
@@ -107,6 +113,8 @@ export default function WriteEntry() {
       }
       if (cancelled) return;
       isExisting.current = !!server;
+      if (server) setScope(server.scope);
+      else if (local?.scope) setScope(local.scope);
       // The entry key: the server copy's, the unsent draft's, or a new one (photos are encrypted with it).
       setDek(server?.dek ?? (local?.dek ? crypto.fromB64(local.dek) : crypto.randomKey()));
       const source = local?.payload ?? server?.payload;
@@ -169,9 +177,9 @@ export default function WriteEntry() {
       baseRevision: diary.get(id)?.revision ?? null,
       occurredOn,
       payload: payload(),
-      ...(isExisting.current ? {} : { dek: crypto.toB64(dek) }),
+      ...(isExisting.current ? {} : { dek: crypto.toB64(dek), scope }),
     });
-  }, [id, dek, occurredOn, payload, diary]);
+  }, [id, dek, occurredOn, payload, diary, scope]);
 
   // Debounced local autosave.
   useEffect(() => {
@@ -277,6 +285,12 @@ export default function WriteEntry() {
     if (photos.some((p) => p.state === 'processing' || p.state === 'uploading')) {
       return setNotice({ tone: 'info', text: 'Wait a moment — photos are still uploading.' });
     }
+    if (scope === 'SHARED' && !isExisting.current && couple.status !== 'active') {
+      return setNotice({
+        tone: 'error',
+        text: 'Shared memories need your couple space. Your writing is kept on this device.',
+      });
+    }
     if (photos.some((p) => p.state === 'error')) {
       return setNotice({
         tone: 'error',
@@ -294,6 +308,7 @@ export default function WriteEntry() {
         status,
         dek,
         mediaIds: photos.map((p) => p.id),
+        scope,
       });
       await diary.discardLocalDraft(id);
       dirty.current = false;
@@ -334,7 +349,7 @@ export default function WriteEntry() {
 
   if (!loaded) {
     return (
-      <Screen title="New entry">
+      <Screen title={scope === 'SHARED' ? 'New shared memory' : 'New entry'}>
         <Text color="textMuted">Opening…</Text>
       </Screen>
     );
@@ -346,8 +361,14 @@ export default function WriteEntry() {
 
   return (
     <Screen
-      title={isExisting.current ? 'Edit entry' : 'New entry'}
-      subtitle="Only you can read this 🔒"
+      title={
+        isExisting.current ? 'Edit entry' : scope === 'SHARED' ? 'New shared memory' : 'New entry'
+      }
+      subtitle={
+        scope === 'SHARED'
+          ? `Shared with ${couple.partner?.displayName ?? 'your partner'} 💞`
+          : 'Only you can read this 🔒'
+      }
       right={
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12}>
           <Text color="primary" variant="bodyStrong">

@@ -124,6 +124,12 @@ export const Errors = {
       'RESHARE_NOT_NEEDED',
       'Your partner already has the couple key',
     ),
+  rewrapIncomplete: () =>
+    new ApiError(
+      HttpStatus.CONFLICT,
+      'REWRAP_INCOMPLETE',
+      'Shared memories changed while renewing the key. Please try again',
+    ),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

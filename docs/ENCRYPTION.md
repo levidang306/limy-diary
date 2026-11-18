@@ -147,6 +147,8 @@ Use recovery code, or unlock from any still-logged-in device, then set a new pas
 
 _Implemented in M3 (personal):_ the client generates the entry id (UUIDv7) first, so the ciphertext's associated data binds it: payload `{v:1, title?, body, mood?}` is sealed with a fresh DEK under context `entry/<id>/1`; the DEK is wrapped with the UMK under `entry-dek/<id>/<umkVersion>`. Edits re-seal with the same DEK and a fresh nonce. Unsent edits are autosaved on the device sealed with the UMK (`local-draft/<id>`) — never plaintext — and wiped on sign-out or diary reset.
 
+_Implemented in M6 (shared):_ a shared entry's DEK is wrapped with the CSK under `entry-dek-shared/<id>/<cskVersion>`; the payload is sealed exactly like a personal one, so sharing never touches content or photos. Comments are `{v:1, text}` sealed with the entry's DEK under `comment/<commentId>/1` (a comment can't be moved to another entry: other entries have other DEKs). Reactions are plaintext kinds (heart, hug, …) — the server learns that a reaction happened and which, not anything about the content. Share/unshare re-wraps the DEK (CSK ↔ UMK) and bumps the revision; unshare also deletes reactions and comments.
+
 - Personal: new DEK → encrypt payload → wrap DEK with UMK.
 - Shared: new DEK → encrypt payload → wrap DEK with CSK.
 - **Share a personal entry with partner** (explicit, confirmed action by the owner only): re-wrap the entry DEK with CSK and set scope = SHARED. Content is not re-encrypted; photos keys derive from DEK so they follow. "Unshare" re-wraps with UMK, but the UI warns the partner may already have seen or saved it.
@@ -154,6 +156,8 @@ _Implemented in M3 (personal):_ the client generates the entry id (UUIDv7) first
 ### 6.7 Leaving a couple space
 
 Leaving deletes the leaver's member key and membership server-side. Cryptographically we **cannot** revoke what the leaver already decrypted or cached; we state this. The remaining member's device rotates CSK on next open (new CSK v2, re-wrap all shared DEKs — cheap, DEKs are small) so any future entries are unreadable to the leaver even with a stale CSK.
+
+_Implemented in M6:_ the app fetches `GET /couples/current/entry-keys`, unwraps each DEK with the old CSK and re-wraps it with the new one; the server accepts the rotation only if the re-wraps cover **every** shared entry of the space (drafts and Recently deleted included), so no entry is stranded under a retired key. After rotation the old CSK opens nothing the server serves.
 
 ### 6.7b Photos (implemented in M4)
 

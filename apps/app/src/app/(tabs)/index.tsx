@@ -22,7 +22,7 @@ export default function HomeScreen() {
   const [recent, setRecent] = useState<DiaryEntry[] | null>(null);
   useEffect(() => {
     let cancelled = false;
-    diary.listRecent(3).then(
+    diary.listRecent(3, 'ALL').then(
       (r) => !cancelled && setRecent(r),
       () => !cancelled && setRecent([]),
     );
@@ -42,7 +42,7 @@ export default function HomeScreen() {
 
       {recent && recent.length > 0 ? (
         <>
-          <Text variant="heading">Recently in your diary</Text>
+          <Text variant="heading">Recently</Text>
           {recent.map((e) => (
             <EntryCard key={e.id} entry={e} />
           ))}

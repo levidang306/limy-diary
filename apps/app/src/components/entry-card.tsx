@@ -1,7 +1,9 @@
+import { REACTION_EMOJI, type ReactionKind } from '@limy/contracts';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { useAuthorName } from '@/couple/couple-store';
 import { entryHeadline, entrySnippet, type DiaryEntry } from '@/diary/diary-store';
 import { formatDay } from '@/lib/dates';
 import { spacing } from '@/theme';
@@ -13,7 +15,10 @@ import { Text } from './text';
 
 export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () => void }) {
   const { user } = useAuth();
+  const authorName = useAuthorName();
   const emoji = moodEmoji(entry.payload?.mood);
+  const shared = entry.scope === 'SHARED';
+  const kinds = [...new Set(entry.reactions.map((r) => r.kind))] as ReactionKind[];
   return (
     <Card
       onPress={onPress ?? (() => router.push(`/diary/entry/${entry.id}`))}
@@ -23,6 +28,7 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
         <Text variant="label" color="textMuted">
           {formatDay(entry.occurredOn, user?.locale).toUpperCase()}
           {entry.status === 'DRAFT' ? ' · DRAFT' : ''}
+          {shared ? ` · 💞 ${authorName(entry.authorId).toUpperCase()}` : ''}
         </Text>
         {emoji ? <Text style={{ fontSize: 18, lineHeight: 22 }}>{emoji}</Text> : null}
       </View>
@@ -45,6 +51,15 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
             </Text>
           ) : null}
         </View>
+      ) : null}
+      {shared && (kinds.length || entry.commentCount) ? (
+        <Text variant="caption" color="textMuted">
+          {kinds.map((k) => REACTION_EMOJI[k]).join(' ')}
+          {kinds.length && entry.commentCount ? '  ·  ' : ''}
+          {entry.commentCount
+            ? `${entry.commentCount} note${entry.commentCount === 1 ? '' : 's'}`
+            : ''}
+        </Text>
       ) : null}
     </Card>
   );

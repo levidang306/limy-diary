@@ -47,6 +47,7 @@
       ["react-native-libsodium", {}],
       "expo-font",
       "expo-secure-store",
+      ["expo-notifications", { "color": "#C8566E" }],
       [
         "expo-image-picker",
         {

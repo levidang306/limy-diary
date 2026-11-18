@@ -9,6 +9,12 @@ import { AppModule } from '../src/app.module.js';
 import { GoogleVerifier, type GoogleIdentity } from '../src/auth/google-verifier.js';
 import { configureApp } from '../src/bootstrap.js';
 import { ENV, loadEnv } from '../src/config/env.js';
+import {
+  PUSH_TRANSPORT,
+  type PushMessage,
+  type PushTicket,
+  type PushTransport,
+} from '../src/notifications/notifications.service.js';
 import { MAIL_TRANSPORT, type MailTransport, type OutgoingMail } from '../src/mail/mail.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 
@@ -27,6 +33,20 @@ export class Outbox implements MailTransport {
   }
 }
 
+/** Records pushes instead of sending them; `dead` tokens report DeviceNotRegistered. */
+export class PushRecorder implements PushTransport {
+  readonly sent: PushMessage[] = [];
+  readonly dead = new Set<string>();
+  async send(messages: PushMessage[]): Promise<PushTicket[]> {
+    this.sent.push(...messages);
+    return messages.map((m) =>
+      this.dead.has(m.to)
+        ? { status: 'error' as const, details: { error: 'DeviceNotRegistered' } }
+        : { status: 'ok' as const },
+    );
+  }
+}
+
 /** Fake Google: tests register ID tokens → identities. */
 export class FakeGoogle {
   readonly enabled = true;
@@ -41,6 +61,7 @@ export interface TestContext {
   prisma: PrismaService;
   outbox: Outbox;
   google: FakeGoogle;
+  push: PushRecorder;
   /** Request builder with a unique client IP (X-Forwarded-For) so per-IP rate limits don't bleed across tests. */
   http: (ip?: string) => {
     get: (url: string) => request.Test;
@@ -69,6 +90,7 @@ export async function createTestApp(): Promise<TestContext> {
   });
   const outbox = new Outbox();
   const google = new FakeGoogle();
+  const push = new PushRecorder();
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(ENV)
     .useValue(env)
@@ -76,6 +98,8 @@ export async function createTestApp(): Promise<TestContext> {
     .useValue(outbox)
     .overrideProvider(GoogleVerifier)
     .useValue(google)
+    .overrideProvider(PUSH_TRANSPORT)
+    .useValue(push)
     .compile();
   const app = configureApp(moduleRef.createNestApplication()) as INestApplication<App>;
   await app.init();
@@ -92,7 +116,7 @@ export async function createTestApp(): Promise<TestContext> {
       delete: (url: string) => wrap(request(server).delete(url)),
     };
   };
-  return { app, prisma, outbox, google, http };
+  return { app, prisma, outbox, google, push, http };
 }
 
 /** Wipe user data between test files (cascades to sessions, tokens, oauth accounts). */

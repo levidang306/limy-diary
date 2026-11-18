@@ -1,4 +1,7 @@
 import {
+  commentListResponseSchema,
+  commentPayloadSchema,
+  commentSchema,
   entryDaysResponseSchema,
   entryListResponseSchema,
   entryPayloadSchema,
@@ -7,7 +10,9 @@ import {
   type EntryMedia,
   type EntryListResponse,
   type EntryPayload,
+  type EntryScope,
   type EntryStatus,
+  type ReactionKind,
 } from '@limy/contracts';
 import type { LimyCrypto } from '@limy/crypto';
 import {
@@ -23,6 +28,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context';
 import { useKeys } from '@/auth/keys-context';
+import { sharedDekCtx, useCouple } from '@/couple/couple-store';
 import { api, ApiError } from '@/lib/api';
 import { getCrypto } from '@/lib/crypto';
 import { localStore } from '@/lib/local-store';
@@ -32,6 +38,9 @@ import { uuidv7 } from '@/lib/uuid';
 /** A decrypted entry as the UI sees it. `dek` is kept in memory so edits re-use the entry's key. */
 export interface DiaryEntry {
   id: string;
+  authorId: string;
+  scope: EntryScope;
+  coupleSpaceId: string | null;
   status: EntryStatus;
   occurredOn: string;
   revision: number;
@@ -42,7 +51,21 @@ export interface DiaryEntry {
   dek: Uint8Array | null;
   /** Attached photos with short-lived signed URLs to their ciphertext (display order). */
   media: EntryMedia[];
+  reactions: { userId: string; kind: string }[];
+  commentCount: number;
 }
+
+/** A decrypted comment on a shared entry. `text` is null when it can't be opened on this device. */
+export interface DiaryComment {
+  id: string;
+  authorId: string;
+  text: string | null;
+  createdAt: string;
+  editedAt: string | null;
+}
+
+/** Which entries a list shows: mine (personal), ours (shared in the couple space) or both. */
+export type ListScope = 'PERSONAL' | 'SHARED' | 'ALL';
 
 /** An unsent edit kept on this device (sealed with the UMK — never plaintext on disk). */
 export interface LocalDraft {
@@ -53,6 +76,8 @@ export interface LocalDraft {
   payload: EntryPayload;
   /** base64url DEK for entries not on the server yet — their photos are already encrypted with it. */
   dek?: string;
+  /** Where a new entry goes when sent (entries already on the server keep their scope). */
+  scope?: EntryScope;
   savedAt: string;
 }
 
@@ -64,6 +89,7 @@ const dekCtx = (id: string, umkVersion: number) => ({
   keyVersion: umkVersion,
 });
 const draftCtx = (id: string) => ({ type: 'local-draft', id, keyVersion: 1 });
+const commentCtx = (id: string) => ({ type: 'comment', id, keyVersion: 1 });
 
 interface DiaryContextValue {
   /**
@@ -74,12 +100,14 @@ interface DiaryContextValue {
   newEntryId: () => Promise<string>;
   get: (id: string) => DiaryEntry | undefined;
   fetchEntry: (id: string) => Promise<DiaryEntry>;
-  listRange: (from: string, to: string) => Promise<DiaryEntry[]>;
-  listRecent: (limit: number) => Promise<DiaryEntry[]>;
+  listRange: (from: string, to: string, scope?: ListScope) => Promise<DiaryEntry[]>;
+  listRecent: (limit: number, scope?: ListScope) => Promise<DiaryEntry[]>;
+  /** Your own drafts and recently deleted entries, personal and shared (they're author-only). */
   listDrafts: () => Promise<DiaryEntry[]>;
   listTrash: () => Promise<DiaryEntry[]>;
-  daysWithEntries: (from: string, to: string) => Promise<Set<string>>;
-  search: (query: string) => Promise<DiaryEntry[]>;
+  daysWithEntries: (from: string, to: string, scope?: ListScope) => Promise<Set<string>>;
+  /** On-device search over decrypted entries (personal by default). */
+  search: (query: string, scope?: ListScope) => Promise<DiaryEntry[]>;
   save: (input: {
     id: string;
     payload: EntryPayload;
@@ -88,7 +116,18 @@ interface DiaryContextValue {
     /** Required for a new entry that already has photos encrypted under this DEK. */
     dek?: Uint8Array;
     mediaIds?: string[];
+    /** New entries only (default PERSONAL). SHARED needs the couple key. */
+    scope?: EntryScope;
   }) => Promise<DiaryEntry>;
+  /** Personal → shared: re-wraps the entry key with the couple key. Content is untouched. */
+  share: (id: string) => Promise<DiaryEntry>;
+  /** Shared → personal: takes it back; reactions and notes on it are removed. */
+  unshare: (id: string) => Promise<DiaryEntry>;
+  react: (id: string, kind: ReactionKind, on: boolean) => Promise<void>;
+  listComments: (entryId: string) => Promise<DiaryComment[]>;
+  addComment: (entryId: string, text: string) => Promise<void>;
+  editComment: (entryId: string, commentId: string, text: string) => Promise<void>;
+  deleteComment: (entryId: string, commentId: string) => Promise<void>;
   remove: (id: string) => Promise<void>;
   restore: (id: string) => Promise<void>;
   purge: (id: string) => Promise<void>;
@@ -104,17 +143,32 @@ const DiaryContext = createContext<DiaryContextValue | null>(null);
 export function DiaryProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { umk } = useKeys();
+  const couple = useCouple();
+  const { csk } = couple;
+  const spaceId = couple.space?.space.id ?? null;
+  const cskVersion = couple.space?.space.cskVersion ?? null;
   const cache = useRef(new Map<string, DiaryEntry>());
   const allLoaded = useRef(false);
   const [version, setVersion] = useState(0);
   const bump = useCallback(() => setVersion((v) => v + 1), []);
   const userId = user?.id ?? null;
 
-  // A different user or a locked diary must never see the previous cache.
+  // A different user, a locked diary or a different couple space must never see the previous cache.
   useEffect(() => {
     cache.current = new Map();
     allLoaded.current = false;
-  }, [userId, umk]);
+  }, [userId, umk, spaceId]);
+
+  // The couple key usually arrives a moment after the diary unlocks (or changes on renewal/re-share):
+  // drop entries decrypted without it and let screens refetch so shared memories open.
+  const seenCsk = useRef(csk);
+  useEffect(() => {
+    if (seenCsk.current === csk) return;
+    seenCsk.current = csk;
+    for (const [id, e] of cache.current) if (e.scope === 'SHARED') cache.current.delete(id);
+    allLoaded.current = false;
+    setVersion((v) => v + 1);
+  }, [csk]);
 
   const draftPrefix = `draft.${userId}.`;
 
@@ -133,7 +187,12 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       let payload: EntryPayload | null = null;
       let dek: Uint8Array | null = null;
       try {
-        dek = c.unwrapKey(key, c.fromB64(e.wrappedDek), dekCtx(e.id, e.wrapKeyVersion));
+        if (e.scope === 'SHARED') {
+          if (!csk) throw new Error('no couple key on this device');
+          dek = c.unwrapKey(csk, c.fromB64(e.wrappedDek), sharedDekCtx(e.id, e.wrapKeyVersion));
+        } else {
+          dek = c.unwrapKey(key, c.fromB64(e.wrappedDek), dekCtx(e.id, e.wrapKeyVersion));
+        }
         payload = entryPayloadSchema.parse(
           c.openJson(dek, c.fromB64(e.ciphertext), entryCtx(e.id)),
         );
@@ -142,6 +201,9 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       }
       const entry: DiaryEntry = {
         id: e.id,
+        authorId: e.authorId,
+        scope: e.scope,
+        coupleSpaceId: e.coupleSpaceId,
         status: e.status,
         occurredOn: e.occurredOn,
         revision: e.revision,
@@ -151,11 +213,13 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         payload,
         dek,
         media: e.media,
+        reactions: e.reactions,
+        commentCount: e.commentCount,
       };
       cache.current.set(e.id, entry);
       return entry;
     },
-    [ready],
+    [ready, csk],
   );
 
   const fetchAll = useCallback(
@@ -189,11 +253,14 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     [decrypt],
   );
 
-  const listRange = useCallback((from: string, to: string) => fetchAll({ from, to }), [fetchAll]);
+  const listRange = useCallback(
+    (from: string, to: string, scope: ListScope = 'PERSONAL') => fetchAll({ from, to, scope }),
+    [fetchAll],
+  );
 
   const listRecent = useCallback(
-    async (limit: number) => {
-      const page = await api.request('GET', `/v1/entries?limit=${limit}`, {
+    async (limit: number, scope: ListScope = 'PERSONAL') => {
+      const page = await api.request('GET', `/v1/entries?limit=${limit}&scope=${scope}`, {
         schema: entryListResponseSchema,
       });
       return Promise.all(page.items.map(decrypt));
@@ -201,25 +268,31 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     [decrypt],
   );
 
-  const listDrafts = useCallback(() => fetchAll({ status: 'DRAFT' }), [fetchAll]);
-  const listTrash = useCallback(() => fetchAll({ deleted: 'true' }), [fetchAll]);
+  const listDrafts = useCallback(() => fetchAll({ status: 'DRAFT', scope: 'ALL' }), [fetchAll]);
+  const listTrash = useCallback(() => fetchAll({ deleted: 'true', scope: 'ALL' }), [fetchAll]);
 
-  const daysWithEntries = useCallback(async (from: string, to: string) => {
-    const res = await api.request('GET', `/v1/entries/days?from=${from}&to=${to}`, {
-      schema: entryDaysResponseSchema,
-    });
-    return new Set(res.days.map((d) => d.date));
-  }, []);
+  const daysWithEntries = useCallback(
+    async (from: string, to: string, scope: ListScope = 'PERSONAL') => {
+      const res = await api.request(
+        'GET',
+        `/v1/entries/days?from=${from}&to=${to}&scope=${scope}`,
+        { schema: entryDaysResponseSchema },
+      );
+      return new Set(res.days.map((d) => d.date));
+    },
+    [],
+  );
 
   /** On-device search: the server can't search ciphertext (ENCRYPTION.md §6.8). */
   const search = useCallback(
-    async (query: string) => {
+    async (query: string, scope: ListScope = 'PERSONAL') => {
       if (!allLoaded.current) {
-        await fetchAll({});
+        await fetchAll({ scope: 'ALL' });
         allLoaded.current = true;
       }
       return [...cache.current.values()]
         .filter((e) => !e.deletedAt && e.status === 'PUBLISHED' && e.payload)
+        .filter((e) => scope === 'ALL' || e.scope === scope)
         .filter((e) => matches(`${e.payload!.title ?? ''}\n${e.payload!.body}`, query))
         .sort((a, b) =>
           a.occurredOn < b.occurredOn
@@ -240,6 +313,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       status: EntryStatus;
       dek?: Uint8Array;
       mediaIds?: string[];
+      scope?: EntryScope;
     }) => {
       const { c, umk: key } = await ready();
       const existing = cache.current.get(input.id);
@@ -259,16 +333,29 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         });
       } else {
         const dek = input.dek ?? c.randomKey();
+        const shared = input.scope === 'SHARED';
+        if (shared && (!csk || !spaceId || !cskVersion)) {
+          throw new Error('You need to be paired with your partner to share a memory.');
+        }
         saved = await api.request('POST', '/v1/entries', {
           body: {
             id: input.id,
-            scope: 'PERSONAL',
             status: input.status,
             occurredOn: input.occurredOn,
             ciphertext: c.toB64(c.sealJson(dek, payload, entryCtx(input.id))),
-            wrappedDek: c.toB64(c.wrapKey(key, dek, dekCtx(input.id, 1))),
-            wrapKeyVersion: 1,
             mediaIds: input.mediaIds ?? [],
+            ...(shared
+              ? {
+                  scope: 'SHARED',
+                  coupleSpaceId: spaceId,
+                  wrappedDek: c.toB64(c.wrapKey(csk!, dek, sharedDekCtx(input.id, cskVersion!))),
+                  wrapKeyVersion: cskVersion,
+                }
+              : {
+                  scope: 'PERSONAL',
+                  wrappedDek: c.toB64(c.wrapKey(key, dek, dekCtx(input.id, 1))),
+                  wrapKeyVersion: 1,
+                }),
           },
           schema: entrySchema,
         });
@@ -277,7 +364,139 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       bump();
       return entry;
     },
-    [ready, decrypt, bump],
+    [ready, decrypt, bump, csk, spaceId, cskVersion],
+  );
+
+  /** The cached entry with its key, fetching it first if needed. */
+  const withDek = useCallback(
+    async (id: string) => {
+      const e = cache.current.get(id)?.dek ? cache.current.get(id)! : await fetchEntry(id);
+      if (!e.dek) throw new Error('This entry can’t be opened on this device.');
+      return e as DiaryEntry & { dek: Uint8Array };
+    },
+    [fetchEntry],
+  );
+
+  const share = useCallback(
+    async (id: string) => {
+      const { c } = await ready();
+      if (!csk || !spaceId || !cskVersion) throw new Error('You’re not paired with anyone yet.');
+      const e = await withDek(id);
+      const entry = await decrypt(
+        await api.request('POST', `/v1/entries/${id}/share`, {
+          body: {
+            revision: e.revision,
+            coupleSpaceId: spaceId,
+            wrappedDek: c.toB64(c.wrapKey(csk, e.dek, sharedDekCtx(id, cskVersion))),
+            wrapKeyVersion: cskVersion,
+          },
+          schema: entrySchema,
+        }),
+      );
+      bump();
+      return entry;
+    },
+    [ready, csk, spaceId, cskVersion, withDek, decrypt, bump],
+  );
+
+  const unshare = useCallback(
+    async (id: string) => {
+      const { c, umk: key } = await ready();
+      const e = await withDek(id);
+      const entry = await decrypt(
+        await api.request('POST', `/v1/entries/${id}/unshare`, {
+          body: {
+            revision: e.revision,
+            wrappedDek: c.toB64(c.wrapKey(key, e.dek, dekCtx(id, 1))),
+            wrapKeyVersion: 1,
+          },
+          schema: entrySchema,
+        }),
+      );
+      bump();
+      return entry;
+    },
+    [ready, withDek, decrypt, bump],
+  );
+
+  const react = useCallback(
+    async (id: string, kind: ReactionKind, on: boolean) => {
+      await api.request(on ? 'PUT' : 'DELETE', `/v1/entries/${id}/reactions/${kind}`);
+      await fetchEntry(id);
+      bump();
+    },
+    [fetchEntry, bump],
+  );
+
+  const listComments = useCallback(
+    async (entryId: string): Promise<DiaryComment[]> => {
+      const { c } = await ready();
+      const e = await withDek(entryId);
+      const { items } = await api.request('GET', `/v1/entries/${entryId}/comments`, {
+        schema: commentListResponseSchema,
+      });
+      return items.map((m) => {
+        let text: string | null = null;
+        try {
+          text = commentPayloadSchema.parse(
+            c.openJson(e.dek, c.fromB64(m.ciphertext), commentCtx(m.id)),
+          ).text;
+        } catch {
+          // tampered or unreadable: shown as such
+        }
+        return {
+          id: m.id,
+          authorId: m.authorId,
+          text,
+          createdAt: m.createdAt,
+          editedAt: m.editedAt,
+        };
+      });
+    },
+    [ready, withDek],
+  );
+
+  const sealComment = useCallback(
+    async (entryId: string, commentId: string, text: string) => {
+      const { c } = await ready();
+      const e = await withDek(entryId);
+      const body = commentPayloadSchema.parse({ v: 1, text: text.trim() });
+      return c.toB64(c.sealJson(e.dek, body, commentCtx(commentId)));
+    },
+    [ready, withDek],
+  );
+
+  const addComment = useCallback(
+    async (entryId: string, text: string) => {
+      const id = uuidv7(await getCrypto());
+      await api.request('POST', `/v1/entries/${entryId}/comments`, {
+        body: { id, ciphertext: await sealComment(entryId, id, text) },
+        schema: commentSchema,
+      });
+      await fetchEntry(entryId);
+      bump();
+    },
+    [sealComment, fetchEntry, bump],
+  );
+
+  const editComment = useCallback(
+    async (entryId: string, commentId: string, text: string) => {
+      await api.request('PATCH', `/v1/comments/${commentId}`, {
+        body: { ciphertext: await sealComment(entryId, commentId, text) },
+        schema: commentSchema,
+      });
+      bump();
+    },
+    [sealComment, bump],
+  );
+
+  const deleteComment = useCallback(
+    async (entryId: string, commentId: string) => {
+      await api.request('DELETE', `/v1/comments/${commentId}`);
+      await fetchEntry(entryId);
+      bump();
+    },
+    [fetchEntry, bump],
   );
 
   const refreshOne = useCallback(
@@ -377,6 +596,13 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       daysWithEntries,
       search,
       save,
+      share,
+      unshare,
+      react,
+      listComments,
+      addComment,
+      editComment,
+      deleteComment,
       remove,
       restore,
       purge,
@@ -397,6 +623,13 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       daysWithEntries,
       search,
       save,
+      share,
+      unshare,
+      react,
+      listComments,
+      addComment,
+      editComment,
+      deleteComment,
       remove,
       restore,
       purge,

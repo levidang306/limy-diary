@@ -2,6 +2,7 @@ import {
   INVITE_TTL_DAYS,
   MAX_INVITE_ATTEMPTS,
   type AcceptInviteRequest,
+  type CoupleEntryKeysResponse,
   type CoupleSpaceResponse,
   type CreateCoupleRequest,
   type CreateInviteRequest,
@@ -360,6 +361,23 @@ export class CouplesService {
         },
       });
       if (res.count !== 1) throw Errors.staleKeyVersion();
+      // Every shared entry (any author, drafts and deleted included) must move to the new key —
+      // otherwise it would stay readable only with the old CSK the leaver may still hold.
+      const shared = await tx.entry.findMany({
+        where: { coupleSpaceId: me.coupleSpaceId, scope: 'SHARED' },
+        select: { id: true },
+      });
+      const expected = new Set(shared.map((e) => e.id));
+      const given = new Set(body.rewraps.map((r) => r.entryId));
+      if (expected.size !== given.size || [...expected].some((id) => !given.has(id))) {
+        throw Errors.rewrapIncomplete();
+      }
+      for (const r of body.rewraps) {
+        await tx.entry.update({
+          where: { id: r.entryId },
+          data: { wrappedDek: bytes(r.wrappedDek), wrapKeyVersion: body.fromVersion + 1 },
+        });
+      }
       await tx.coupleMember.update({
         where: { id: me.id },
         data: {
@@ -375,6 +393,23 @@ export class CouplesService {
       });
     });
     return this.current(userId);
+  }
+
+  /** Wrapped DEKs of every shared entry in the caller's space — input for re-wrapping during rotation. */
+  async entryKeys(userId: string): Promise<CoupleEntryKeysResponse> {
+    const me = await this.membership(userId);
+    const rows = await this.prisma.entry.findMany({
+      where: { coupleSpaceId: me.coupleSpaceId, scope: 'SHARED' },
+      select: { id: true, wrappedDek: true, wrapKeyVersion: true },
+    });
+    return {
+      cskVersion: me.coupleSpace.cskVersion,
+      items: rows.map((r) => ({
+        entryId: r.id,
+        wrappedDek: b64(r.wrappedDek)!,
+        wrapKeyVersion: r.wrapKeyVersion,
+      })),
+    };
   }
 
   /** Hand the CSK to a partner who reset their diary (sealed to their new identity key). */

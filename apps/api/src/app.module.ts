@@ -12,7 +12,9 @@ import { EntriesModule } from './entries/entries.module.js';
 import { HealthModule } from './health/health.module.js';
 import { KeysModule } from './keys/keys.module.js';
 import { MailModule } from './mail/mail.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SocialModule } from './social/social.module.js';
 import { UsersModule } from './users/users.module.js';
 
 @Module({
@@ -24,12 +26,14 @@ import { UsersModule } from './users/users.module.js';
     ThrottlerModule.forRoot({ throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }] }),
     PrismaModule,
     MailModule,
+    NotificationsModule,
     HealthModule,
     AuthModule,
     UsersModule,
     KeysModule,
     EntriesModule,
     CouplesModule,
+    SocialModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })

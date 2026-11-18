@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Card } from '@/components/card';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { useCouple } from '@/couple/couple-store';
 import { spacing } from '@/theme';
 
 function Choice({
@@ -35,6 +36,8 @@ function Choice({
 }
 
 export default function CreateScreen() {
+  const couple = useCouple();
+  const paired = couple.status === 'active' && !!couple.partner;
   return (
     <Screen title="New entry" subtitle="What would you like to keep?">
       <Choice
@@ -43,12 +46,22 @@ export default function CreateScreen() {
         body="Just for you. Your partner never sees it unless you choose to share."
         onPress={() => router.push('/diary/write')}
       />
-      <Choice
-        emoji="💞"
-        title="Shared memory"
-        body="For both of you — available once your partner has joined (coming soon)."
-        muted
-      />
+      {paired ? (
+        <Choice
+          emoji="💞"
+          title="Shared memory"
+          body={`For both of you. ${couple.partner!.displayName} can read it, react and leave notes.`}
+          onPress={() => router.push('/diary/write?scope=shared')}
+        />
+      ) : (
+        <Choice
+          emoji="💞"
+          title="Shared memory"
+          body="For both of you — invite your partner from Profile › Couple space to start."
+          muted
+          onPress={() => router.push('/profile/couple')}
+        />
+      )}
     </Screen>
   );
 }

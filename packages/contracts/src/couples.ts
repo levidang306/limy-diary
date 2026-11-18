@@ -75,6 +75,11 @@ export const rotateCoupleKeyRequestSchema = z.strictObject({
   fromVersion: z.number().int().min(1),
   wrappedCsk: wrappedKeySchema,
   profileCipher: profileCipher.optional(),
+  /** Every shared entry of the space, its DEK re-wrapped with the new CSK (must cover all of them). */
+  rewraps: z
+    .array(z.object({ entryId: z.uuid(), wrappedDek: wrappedKeySchema }))
+    .max(20_000)
+    .default([]),
 });
 export type RotateCoupleKeyRequest = z.infer<typeof rotateCoupleKeyRequestSchema>;
 
@@ -126,6 +131,15 @@ export const coupleSpaceResponseSchema = z.object({
   invite: z.object({ lookupId: z.string(), expiresAt: z.iso.datetime() }).nullable(),
 });
 export type CoupleSpaceResponse = z.infer<typeof coupleSpaceResponseSchema>;
+
+/** All shared entries' wrapped DEKs (incl. drafts and deleted), for re-wrapping during key rotation. */
+export const coupleEntryKeysResponseSchema = z.object({
+  cskVersion: z.number().int(),
+  items: z.array(
+    z.object({ entryId: z.uuid(), wrappedDek: z.string(), wrapKeyVersion: z.number().int() }),
+  ),
+});
+export type CoupleEntryKeysResponse = z.infer<typeof coupleEntryKeysResponseSchema>;
 
 export const INVITE_TTL_DAYS = 7;
 export const MAX_INVITE_ATTEMPTS = 5;

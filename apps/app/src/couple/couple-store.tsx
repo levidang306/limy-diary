@@ -1,4 +1,5 @@
 import {
+  coupleEntryKeysResponseSchema,
   coupleSpaceResponseSchema,
   inviteInfoSchema,
   keysResponseSchema,
@@ -65,6 +66,12 @@ interface CoupleContextValue {
 
 const CoupleContext = createContext<CoupleContextValue | null>(null);
 const inviteCtx = (spaceId: string) => ({ type: 'local-invite', id: spaceId, keyVersion: 1 });
+/** A shared entry's DEK wrapped with the couple key (ENCRYPTION.md §6.6); keyVersion = CSK version. */
+export const sharedDekCtx = (entryId: string, cskVersion: number) => ({
+  type: 'entry-dek-shared',
+  id: entryId,
+  keyVersion: cskVersion,
+});
 
 export function CoupleProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -146,10 +153,28 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
           : null;
         const next = c.randomKey();
         const v = s.space.cskVersion + 1;
+        // Every shared entry's key moves to the new couple key (the server insists on all of them).
+        const { items } = await api.request('GET', '/v1/couples/current/entry-keys', {
+          schema: coupleEntryKeysResponseSchema,
+        });
+        const rewraps = [];
+        for (const k of items) {
+          const dek = c.unwrapKey(
+            key,
+            c.fromB64(k.wrappedDek),
+            sharedDekCtx(k.entryId, k.wrapKeyVersion),
+          );
+          rewraps.push({
+            entryId: k.entryId,
+            wrappedDek: c.toB64(c.wrapKey(next, dek, sharedDekCtx(k.entryId, v))),
+          });
+          c.wipe(dek);
+        }
         s = await api.request('POST', '/v1/couples/current/rotate-key', {
           body: {
             fromVersion: s.space.cskVersion,
             wrappedCsk: c.toB64(cc.wrapCsk(umk!, next, id, userId!, v)),
+            rewraps,
             ...(oldProfile
               ? { profileCipher: c.toB64(cc.sealProfile(next, id, v, oldProfile)) }
               : {}),
@@ -461,6 +486,17 @@ export function useCouple(): CoupleContextValue {
   const ctx = useContext(CoupleContext);
   if (!ctx) throw new Error('useCouple must be used inside <CoupleProvider>');
   return ctx;
+}
+
+/** Display name for an entry/comment author: "You", the partner's name, or a neutral fallback. */
+export function useAuthorName(): (userId: string) => string {
+  const { user } = useAuth();
+  const { partner } = useCouple();
+  return useCallback(
+    (id: string) =>
+      id === user?.id ? 'You' : partner?.userId === id ? partner.displayName : 'Your partner',
+    [user?.id, partner],
+  );
 }
 
 /** Whole days since the couple got together (counting the first day as day 1). */

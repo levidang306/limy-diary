@@ -21,6 +21,7 @@ import { api } from '@/lib/api';
 import { currentDevice } from '@/lib/device';
 import { keyStore } from '@/lib/key-store';
 import { localStore } from '@/lib/local-store';
+import { unregisterPush } from '@/lib/push';
 import { tokenStore } from '@/lib/token-store';
 
 type Status = 'loading' | 'signedOut' | 'signedIn';
@@ -100,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await unregisterPush().catch(() => undefined);
     try {
       const refreshToken = await tokenStore.get();
       await api.request('POST', '/v1/auth/logout', {

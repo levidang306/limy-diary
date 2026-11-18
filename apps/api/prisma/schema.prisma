@@ -64,6 +64,7 @@ model User {
   entries       Entry[]
   media         Media[]
   memberships   CoupleMember[]
+  pushDevices   PushDevice[]
 }
 
 model OAuthAccount {
@@ -172,8 +173,11 @@ model Entry {
   author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   coupleSpace    CoupleSpace? @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
   media          Media[]
+  reactions      Reaction[]
+  comments       Comment[]
 
   @@index([authorId, scope, status, occurredOn(sort: Desc), id(sort: Desc)])
+  @@index([coupleSpaceId, status, occurredOn(sort: Desc), id(sort: Desc)])
   @@index([deletedAt])
 }
 
@@ -284,4 +288,47 @@ model CoupleInvite {
 
   @@index([lookupId, status])
   @@index([coupleSpaceId, status])
+}
+
+// ---- Shared diary (M6) ------------------------------------------------------------
+
+/// Emoji reaction on a shared entry. The kind is plaintext metadata (one of a fixed set).
+model Reaction {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  entryId   String   @db.Uuid
+  userId    String   @db.Uuid
+  kind      String   @db.VarChar(16)
+  createdAt DateTime @default(now())
+  entry     Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, userId, kind])
+  @@index([entryId])
+}
+
+/// Comment on a shared entry, sealed with the entry's DEK.
+model Comment {
+  /// Client-generated UUID (bound into the ciphertext's associated data).
+  id         String    @id @db.Uuid
+  entryId    String    @db.Uuid
+  authorId   String    @db.Uuid
+  ciphertext Bytes
+  createdAt  DateTime  @default(now())
+  editedAt   DateTime?
+  deletedAt  DateTime?
+  entry      Entry     @relation(fields: [entryId], references: [id], onDelete: Cascade)
+
+  @@index([entryId, createdAt])
+}
+
+/// Expo push token for a signed-in native device. Notifications carry no diary content.
+model PushDevice {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @db.Uuid
+  token      String   @unique @db.VarChar(200)
+  platform   Platform
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
