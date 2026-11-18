@@ -4,6 +4,11 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 7 (memory timeline)
+
+- API: `GET /timeline/summary` — month or year buckets with entry and photo counts and up to four cover entries for collages, under the same access rules as entries. 3 new e2e tests (bucketing, drafts/deleted excluded, cover cap, Mine/Ours/All isolation).
+- App: Memories tab — polaroid wall by month or year with encrypted photo collages, a virtualized day-by-day feed that loads older memories as you scroll, All / Mine / Ours, on-device search, and jump to any date (calendar with dots and year chips). Year → months → days drill-down.
+
 ### Added — Milestone 6 (shared diary)
 
 - API: shared entries (`scope=SHARED` with the couple key), `scope` filter on lists and calendar days, `POST /entries/:id/share|unshare`, reactions and encrypted comments (`/entries/:id/reactions/:kind`, `/entries/:id/comments`, `/comments/:id`), push-device registration and content-free Expo push notifications, `GET /couples/current/entry-keys`; key rotation now requires re-wrapping every shared entry. Access rules live in the queries: partners read only published shared entries of their current space, only authors write, leavers lose access. 9 new e2e tests (partner isolation for personal entries, author-only writes, share/unshare, reactions/comments rules, notification content, rotation).

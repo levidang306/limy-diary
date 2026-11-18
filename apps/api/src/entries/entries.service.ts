@@ -1,4 +1,5 @@
 import {
+  TIMELINE_COVERS_PER_BUCKET,
   TRASH_RETENTION_DAYS,
   type CreateEntryRequest,
   type Entry as EntryDto,
@@ -6,6 +7,8 @@ import {
   type EntryListResponse,
   type EntryMedia,
   type ShareEntryRequest,
+  type TimelineBucket,
+  type TimelineSummaryResponse,
   type UnshareEntryRequest,
   type UpdateEntryRequest,
 } from '@limy/contracts';
@@ -243,6 +246,79 @@ export class EntriesService {
       orderBy: { occurredOn: 'asc' },
     });
     return { days: groups.map((g) => ({ date: toDay(g.occurredOn), count: g._count._all })) };
+  }
+
+  /**
+   * Month/year buckets for the timeline: counts plus a few cover entries with photos.
+   * Aggregation runs over the same access rules as `list` (published, not deleted, in scope).
+   */
+  async timelineSummary(
+    actorId: string,
+    scope: ListScope,
+    granularity: 'month' | 'year',
+  ): Promise<TimelineSummaryResponse> {
+    const space = await this.activeSpace(actorId);
+    const visible: Prisma.EntryWhereInput = {
+      AND: [
+        this.scopeWhere(actorId, space?.id ?? null, scope),
+        { status: 'PUBLISHED', deletedAt: null },
+      ],
+    };
+    const period = (d: Date) => toDay(d).slice(0, granularity === 'year' ? 4 : 7);
+    const [days, photos] = await Promise.all([
+      this.prisma.entry.groupBy({
+        by: ['occurredOn'],
+        where: visible,
+        _count: { _all: true },
+        orderBy: { occurredOn: 'desc' },
+      }),
+      this.prisma.media.findMany({
+        where: { status: 'READY', entry: visible },
+        select: { entryId: true, entry: { select: { occurredOn: true } } },
+        orderBy: [{ entry: { occurredOn: 'desc' } }, { entryId: 'desc' }, { position: 'asc' }],
+      }),
+    ]);
+
+    type Acc = Omit<TimelineBucket, 'covers'> & { coverIds: string[] };
+    const buckets = new Map<string, Acc>();
+    for (const d of days) {
+      const key = period(d.occurredOn);
+      const day = toDay(d.occurredOn);
+      const b = buckets.get(key) ?? {
+        period: key,
+        entryCount: 0,
+        photoCount: 0,
+        firstDay: day,
+        lastDay: day,
+        coverIds: [],
+      };
+      b.entryCount += d._count._all;
+      if (day < b.firstDay) b.firstDay = day;
+      if (day > b.lastDay) b.lastDay = day;
+      buckets.set(key, b);
+    }
+    for (const m of photos) {
+      const b = buckets.get(period(m.entry!.occurredOn));
+      if (!b) continue;
+      b.photoCount += 1;
+      if (b.coverIds.length < TIMELINE_COVERS_PER_BUCKET && !b.coverIds.includes(m.entryId!)) {
+        b.coverIds.push(m.entryId!);
+      }
+    }
+
+    const coverIds = [...buckets.values()].flatMap((b) => b.coverIds);
+    const covers = coverIds.length
+      ? await this.withExtras(
+          await this.prisma.entry.findMany({ where: { AND: [visible, { id: { in: coverIds } }] } }),
+        )
+      : [];
+    const byId = new Map(covers.map((e) => [e.id, e]));
+    return {
+      buckets: [...buckets.values()].map(({ coverIds: ids, ...b }) => ({
+        ...b,
+        covers: ids.map((id) => byId.get(id)).filter((e): e is EntryDto => !!e),
+      })),
+    };
   }
 
   async get(actorId: string, id: string): Promise<EntryDto> {

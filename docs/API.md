@@ -92,9 +92,16 @@ The invite code's last 12 characters (the secret) never reach the server; only i
 | POST   | `/entries/:id/share`   | ✅ M6: `{revision, coupleSpaceId, wrappedDek, wrapKeyVersion}` — personal → shared (author only); only the key wrap changes                                                                                                                                                                                                                       |
 | POST   | `/entries/:id/unshare` | ✅ M6: `{revision, wrappedDek, wrapKeyVersion}` — back to personal (author only); its reactions and comments are deleted                                                                                                                                                                                                                          |
 | POST   | `/entries/rewrap`      | later: key rotation                                                                                                                                                                                                                                                                                                                               |
-| GET    | `/timeline/summary`    | M7                                                                                                                                                                                                                                                                                                                                                |
 
 Another user's entry is always **404** (never 403). Read access: your own personal entries, plus **published, not deleted** shared entries of the couple space you are in now (shared drafts and Recently deleted stay the author's). Write access (edit, delete, restore, purge, share/unshare): the author only, and for shared entries only while still in that space — someone who leaves loses access to all of the space's memories, including the ones they wrote. Entries also return `authorId`, `coupleSpaceId`, `reactions: [{userId, kind}]` and `commentCount`. Resetting diary keys (`DELETE /keys`) deletes the personal entries they protected.
+
+## Timeline (implemented in M7)
+
+| Method | Path                | Body / Notes                                                                                                                                                                                     |
+| ------ | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET    | `/timeline/summary` | `?scope=PERSONAL\|SHARED\|ALL (default ALL)&granularity=month\|year` → `{buckets: [{period, entryCount, photoCount, firstDay, lastDay, covers: Entry[≤4]}]}` newest first; empty periods omitted |
+
+Buckets count published, not-deleted entries under the same access rules as `GET /entries`. `covers` are the period's latest entries that have photos (full entries, so the app can unwrap their keys and decrypt the thumbnails for the collage). The day view is `GET /entries?scope=…` paged by cursor; `to=<date>` starts it on or before a date (jump-to-date). Search stays on the device.
 
 ## Media (implemented in M4)
 

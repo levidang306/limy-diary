@@ -6,6 +6,7 @@ import {
   entryListResponseSchema,
   entryPayloadSchema,
   entrySchema,
+  timelineSummaryResponseSchema,
   type Entry,
   type EntryMedia,
   type EntryListResponse,
@@ -67,6 +68,16 @@ export interface DiaryComment {
 /** Which entries a list shows: mine (personal), ours (shared in the couple space) or both. */
 export type ListScope = 'PERSONAL' | 'SHARED' | 'ALL';
 
+/** A month or year on the timeline, with a few decrypted cover entries for its collage. */
+export interface TimelineBucket {
+  period: string;
+  entryCount: number;
+  photoCount: number;
+  firstDay: string;
+  lastDay: string;
+  covers: DiaryEntry[];
+}
+
 /** An unsent edit kept on this device (sealed with the UMK — never plaintext on disk). */
 export interface LocalDraft {
   id: string;
@@ -102,6 +113,14 @@ interface DiaryContextValue {
   fetchEntry: (id: string) => Promise<DiaryEntry>;
   listRange: (from: string, to: string, scope?: ListScope) => Promise<DiaryEntry[]>;
   listRecent: (limit: number, scope?: ListScope) => Promise<DiaryEntry[]>;
+  /** One page of the published feed, newest first; `to` starts it on or before a day. */
+  listPage: (q: {
+    scope: ListScope;
+    to?: string;
+    cursor?: string | null;
+    limit?: number;
+  }) => Promise<{ items: DiaryEntry[]; nextCursor: string | null }>;
+  timelineSummary: (scope: ListScope, granularity: 'month' | 'year') => Promise<TimelineBucket[]>;
   /** Your own drafts and recently deleted entries, personal and shared (they're author-only). */
   listDrafts: () => Promise<DiaryEntry[]>;
   listTrash: () => Promise<DiaryEntry[]>;
@@ -264,6 +283,36 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         schema: entryListResponseSchema,
       });
       return Promise.all(page.items.map(decrypt));
+    },
+    [decrypt],
+  );
+
+  const listPage = useCallback(
+    async (q: { scope: ListScope; to?: string; cursor?: string | null; limit?: number }) => {
+      const qs = new URLSearchParams({
+        scope: q.scope,
+        limit: String(q.limit ?? 30),
+        ...(q.to ? { to: q.to } : {}),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      });
+      const page = await api.request('GET', `/v1/entries?${qs}`, {
+        schema: entryListResponseSchema,
+      });
+      return { items: await Promise.all(page.items.map(decrypt)), nextCursor: page.nextCursor };
+    },
+    [decrypt],
+  );
+
+  const timelineSummary = useCallback(
+    async (scope: ListScope, granularity: 'month' | 'year'): Promise<TimelineBucket[]> => {
+      const res = await api.request(
+        'GET',
+        `/v1/timeline/summary?scope=${scope}&granularity=${granularity}`,
+        { schema: timelineSummaryResponseSchema },
+      );
+      return Promise.all(
+        res.buckets.map(async (b) => ({ ...b, covers: await Promise.all(b.covers.map(decrypt)) })),
+      );
     },
     [decrypt],
   );
@@ -591,6 +640,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       fetchEntry,
       listRange,
       listRecent,
+      listPage,
+      timelineSummary,
       listDrafts,
       listTrash,
       daysWithEntries,
@@ -618,6 +669,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       fetchEntry,
       listRange,
       listRecent,
+      listPage,
+      timelineSummary,
       listDrafts,
       listTrash,
       daysWithEntries,

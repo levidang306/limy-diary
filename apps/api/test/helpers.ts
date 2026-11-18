@@ -1,4 +1,7 @@
-import { createLimyCrypto, type LimyCrypto } from '@limy/crypto';
+import { randomUUID } from 'node:crypto';
+
+import { inviteInfoSchema } from '@limy/contracts';
+import { createCoupleCrypto, createLimyCrypto, type LimyCrypto } from '@limy/crypto';
 import sodium from 'libsodium-wrappers-sumo';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -195,4 +198,61 @@ export async function userWithKeys(ctx: TestContext) {
     })
     .expect(200);
   return { ...s, userId: me.id, umk, auth };
+}
+
+/** `userWithKeys` with a confirmed email (needed for couple spaces). */
+export async function verifiedUserWithKeys(ctx: TestContext) {
+  const p = await userWithKeys(ctx);
+  await ctx
+    .http()
+    .post('/v1/auth/verify-email')
+    .send({ token: ctx.outbox.tokenFor(p.email, /Confirm your email/) })
+    .expect(204);
+  return p;
+}
+
+/** Two verified people sharing a space; returns the CSK as the app would hold it. */
+export async function pairCouple(ctx: TestContext) {
+  const c = await testCrypto();
+  const cc = createCoupleCrypto(c);
+  const a = await verifiedUserWithKeys(ctx);
+  const b = await verifiedUserWithKeys(ctx);
+  const spaceId = randomUUID();
+  const csk = c.randomKey();
+  await ctx
+    .http()
+    .post('/v1/couples')
+    .set(a.auth)
+    .send({ id: spaceId, wrappedCsk: c.toB64(cc.wrapCsk(a.umk, csk, spaceId, a.userId, 1)) })
+    .expect(201);
+  const inv = cc.createInvite(csk, 1);
+  await ctx
+    .http()
+    .post('/v1/couples/current/invites')
+    .set(a.auth)
+    .send({
+      lookupId: inv.lookupId,
+      kdfSalt: c.toB64(inv.kdfSalt),
+      wrappedCsk: c.toB64(inv.wrappedCsk),
+      proof: c.toB64(inv.proof),
+    })
+    .expect(201);
+  const info = inviteInfoSchema.parse(
+    (await ctx.http().get(`/v1/invites/${inv.lookupId}`).set(b.auth)).body,
+  );
+  const opened = cc.openInvite(cc.parseInviteCode(inv.code), {
+    kdfSalt: c.fromB64(info.kdfSalt),
+    wrappedCsk: c.fromB64(info.wrappedCsk),
+    cskVersion: 1,
+  });
+  await ctx
+    .http()
+    .post(`/v1/invites/${inv.lookupId}/accept`)
+    .set(b.auth)
+    .send({
+      proof: c.toB64(opened.proof),
+      wrappedCsk: c.toB64(cc.wrapCsk(b.umk, opened.csk, spaceId, b.userId, 1)),
+    })
+    .expect(200);
+  return { a, b, spaceId, csk };
 }
