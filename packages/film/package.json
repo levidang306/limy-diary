@@ -1,0 +1,30 @@
+{
+  "name": "@limy/film",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Limy memory films: a romantic video made from decrypted memories, rendered and encoded entirely in the browser (Canvas 2D + WebCodecs). Nothing here touches the network.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~6.0.2",
+    "vitest": "^5.1.0"
+  }
+}

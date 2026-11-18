@@ -4,6 +4,16 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Memory films (after Milestone 8)
+
+- `@limy/film`: romantic memory videos made in the browser — seeded storyboard (opening, chapters when they fit, photos with Ken Burns moves and captions, quotes, closing), Canvas 2D renderer with warm grade, bokeh, light leaks, vignette and grain; two looks (Warm film, Polaroid) and three shapes (9:16, 1:1, 16:9); a piano/pad score composed and rendered on the device; MP4 (H.264 + AAC) or WebM (VP9 + Opus) via WebCodecs (mediabunny). 11 unit tests for storyboard, score and text.
+- App: Memories → 🎬 Film (also linked from Export): what goes in, period, look, shape, length, title, music, days together; progress with cancel; in-app player and download. Phones show "on the web for now".
+- Export and Film share one scope picker; it now defaults to Our Complete Journey even when the couple space finishes loading after the screen opens.
+
+### Fixed
+
+- Selected options, tabs and toggles are announced to screen readers on the web (`aria-*` props instead of `accessibilityState`, which React Native Web ignores).
+
 ### Added — Milestone 8 (PDF memory books)
 
 - `@limy/pdf`: platform-agnostic memory-book builder on pdf-lib — two templates (Polaroid, Classic), cover with photo, optional dedication page, month sections, entries with date/mood/author labels, photo layouts (framed or plain, cropped rows), page numbers, closing page; Vietnamese-safe embedded fonts, unsupported characters dropped, progress + cancel. 9 unit tests incl. a 200-entry / 150-photo book.

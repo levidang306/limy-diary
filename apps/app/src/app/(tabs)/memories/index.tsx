@@ -250,7 +250,7 @@ export default function MemoriesScreen() {
           onPress={() => setPicking((p) => !p)}
           accessibilityRole="button"
           accessibilityLabel="Jump to a date"
-          accessibilityState={{ expanded: picking }}
+          aria-expanded={picking}
           style={[
             styles.jump,
             { backgroundColor: picking ? c.primarySoft : c.surface, borderColor: c.border },
@@ -258,6 +258,16 @@ export default function MemoriesScreen() {
         >
           <Text variant="label" color="primary">
             📅 Jump
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push('/memories/film')}
+          accessibilityRole="button"
+          accessibilityLabel="Make a memory film"
+          style={[styles.jump, { backgroundColor: c.surface, borderColor: c.border }]}
+        >
+          <Text variant="label" color="primary">
+            🎬 Film
           </Text>
         </Pressable>
       </View>
@@ -442,7 +452,7 @@ function JumpPicker({ scope, onPick }: { scope: ListScope; onPick: (day: string)
                   setCal({ y: Number(y), m: Number(y) === now.getFullYear() ? now.getMonth() : 11 })
                 }
                 accessibilityRole="button"
-                accessibilityState={{ selected: active }}
+                aria-selected={active}
                 style={[
                   styles.chip,
                   {

@@ -90,7 +90,7 @@ export function Calendar({
               key={day}
               onPress={() => onSelect(day)}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected }}
+              aria-selected={isSelected}
               accessibilityLabel={`${day}${hasEntry ? ', has entries' : ''}`}
               style={styles.cell}
             >

@@ -85,7 +85,7 @@ export function loadBookFonts(): Promise<BookFonts> {
 
 // ---- labels ---------------------------------------------------------------------------
 
-function periodRange(p: BookPeriod): { from?: string; to?: string } {
+export function periodRange(p: BookPeriod): { from?: string; to?: string } {
   switch (p.type) {
     case 'all':
       return {};
@@ -178,17 +178,30 @@ export interface MadeBook {
  * Collect, decrypt and lay out a memory book — all on this device. Only entries this user can
  * decrypt can ever be included, so a partner's personal entries are impossible to export.
  */
-export async function makeMemoryBook(
-  req: BookRequest,
-  ctx: BookContext,
-  onStage: (s: BookStage) => void,
-  signal: { readonly aborted: boolean },
-): Promise<MadeBook | null> {
-  onStage({ stage: 'entries' });
-  const { from, to } = periodRange(req.period);
-  const [fonts, all] = await Promise.all([loadBookFonts(), ctx.listAll(req.kind, from, to)]);
-  if (signal.aborted) return null;
+/** Decrypted memories in scope, ready for a keepsake (book or film), plus a photo loader. */
+export interface Memories {
+  entries: BookEntry[];
+  /** Entries this device couldn't decrypt (left out). */
+  unreadable: number;
+  /** "Linh & Minh" (or just your name for a personal keepsake). */
+  names: string;
+  daysTogether: number | null;
+  /** Downloads + decrypts one photo (refs are `entryId|mediaId`), refreshing expired URLs. */
+  loadPhoto: (ref: string) => Promise<LoadedPhoto | null>;
+}
 
+/**
+ * Collect and decrypt everything in scope — all on this device. Only entries this user can
+ * decrypt can ever be included, so a partner's personal entries are impossible to export.
+ */
+export async function collectMemories(
+  kind: BookKind,
+  period: BookPeriod,
+  ctx: BookContext,
+  showDuration: boolean,
+): Promise<Memories> {
+  const { from, to } = periodRange(period);
+  const all = await ctx.listAll(kind, from, to);
   const readable = all.filter(
     (e) => e.payload && e.dek && !e.deletedAt && e.status === 'PUBLISHED',
   );
@@ -207,7 +220,7 @@ export async function makeMemoryBook(
       ...(p.title ? { title: p.title } : {}),
       body: p.body,
       ...(p.mood ? { mood: p.mood } : {}),
-      ...(req.kind !== 'PERSONAL' ? { author: authorName(e.authorId) } : {}),
+      ...(kind !== 'PERSONAL' ? { author: authorName(e.authorId) } : {}),
       photos: order.filter((id) => attached.has(id)).map((id) => `${e.id}|${id}`),
     };
   });
@@ -217,7 +230,7 @@ export async function makeMemoryBook(
     const [entryId, mediaId] = ref.split('|') as [string, string];
     let entry = byId.get(entryId);
     let media = entry?.media.find((m) => m.id === mediaId);
-    // Signed URLs live 15 minutes; long books refresh them as they go.
+    // Signed URLs live 15 minutes; long exports refresh them as they go.
     if (entry && media && new Date(media.expiresAt).getTime() < Date.now() + 30_000) {
       entry = await ctx.fetchEntry(entryId);
       byId.set(entryId, entry);
@@ -230,13 +243,30 @@ export async function makeMemoryBook(
   }
 
   const names =
-    req.kind === 'PERSONAL'
+    kind === 'PERSONAL'
       ? ctx.me.name
       : ctx.partnerName
         ? `${ctx.me.name} & ${ctx.partnerName}`
         : ctx.me.name;
-  const days =
-    req.showDuration && req.kind !== 'PERSONAL' && ctx.startDate ? daysSince(ctx.startDate) : null;
+  const daysTogether =
+    showDuration && kind !== 'PERSONAL' && ctx.startDate ? daysSince(ctx.startDate) : null;
+  return { entries, unreadable: all.length - readable.length, names, daysTogether, loadPhoto };
+}
+
+export async function makeMemoryBook(
+  req: BookRequest,
+  ctx: BookContext,
+  onStage: (s: BookStage) => void,
+  signal: { readonly aborted: boolean },
+): Promise<MadeBook | null> {
+  onStage({ stage: 'entries' });
+  const [fonts, memories] = await Promise.all([
+    loadBookFonts(),
+    collectMemories(req.kind, req.period, ctx, req.showDuration),
+  ]);
+  if (signal.aborted) return null;
+  const { entries, loadPhoto, names } = memories;
+  const days = memories.daysTogether;
 
   const result = await buildMemoryBook(
     {
@@ -263,7 +293,7 @@ export async function makeMemoryBook(
     pageCount: result.pageCount,
     entryCount: result.entryCount,
     photoCount: result.photoCount,
-    unreadable: all.length - readable.length,
+    unreadable: memories.unreadable,
     skippedPhotos: result.skippedPhotos,
   };
 }

@@ -87,6 +87,13 @@ Calm (no streak guilt, no badges), private by default, two taps to capture a mom
 - **US-E3** PDF has cover, optional dedication page, timeline sections by month, entries with date labels, photo layouts, page numbers, closing page.
 - **US-E4** Generated on my device; I can save/share it. Export never includes my partner's personal entries (impossible by design — I can't decrypt them).
 
+### 5.8b Memory film (added after M8, on request)
+
+- **US-F1** I can turn my memories into a short romantic video: same choice of what goes in (My Diary · Our Memories · Our Complete Journey) and period as the book.
+- **US-F2** I choose a look ("Warm film": full-screen photos with slow camera moves; "Polaroid": framed photos on a soft backdrop), a shape (9:16 stories, square, 16:9) and a length (~30 s, ~1 min, ~2 min); title, music on/off, days together.
+- **US-F3** The film has an opening title, month or year chapters when they fit, photos with date and caption, quotes from entries without photos, and a closing card ("To be continued…", names, days together, number of memories), with soft music composed on the device.
+- **US-F4** It's made on my device (web first; phones later), plays in the app and downloads as MP4 (WebM where MP4 can't be encoded). Like the book, it can only contain what I can decrypt.
+
 ### 5.9 Settings
 
 Account, devices, diary lock (passphrase/recovery), couple space, notifications, language, export, privacy policy, delete account.

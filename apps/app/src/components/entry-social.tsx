@@ -72,7 +72,7 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
               onPress={() => run(() => diary.react(entry.id, k, !on), 'Could not react.')}
               disabled={busy}
               accessibilityRole="button"
-              accessibilityState={{ selected: on }}
+              aria-selected={on}
               accessibilityLabel={`${k}${people.length ? `, from ${people.join(' and ')}` : ''}`}
               style={[
                 styles.reaction,

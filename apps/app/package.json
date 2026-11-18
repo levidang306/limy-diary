@@ -9,6 +9,7 @@
     "@limy/contracts": "workspace:*",
     "@limy/crypto": "workspace:*",
     "@limy/design": "workspace:*",
+    "@limy/film": "workspace:*",
     "@limy/pdf": "workspace:*",
     "expo": "~58.0.25",
     "expo-asset": "~58.0.21",

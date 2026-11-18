@@ -136,7 +136,7 @@ export default function Unlock() {
       {Platform.OS === 'web' ? (
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityState={{ checked: remember }}
+          aria-checked={remember}
           onPress={() => setRemember((r) => !r)}
           style={styles.check}
         >

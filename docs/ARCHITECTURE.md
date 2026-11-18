@@ -62,6 +62,17 @@ Separate deployable (`admin.limy.app`), separate auth realm. A static SPA is eno
 - Metro: `tslib` (pulled in by pdf-lib) is resolved to its pure-ESM build (`apps/app/metro.config.js`).
 - Measured: 200 entries / 150 photos → 186 pages in ~3.5 s (Node, unit test); 120 entries / 57 real encrypted photos → 51 pages in ~1.9 s in the web app, end to end. Phone timing to be measured on a device build.
 
+### 3.5b Memory films
+
+`@limy/film` turns decrypted memories into a short video **in the browser** — again because only the client can read the content:
+
+- **Storyboard** (pure, unit-tested): opening, month/year chapters when they cost ≤ 20 % of the film, photo scenes (≤ 2 per memory) and quotes spread evenly over the period, closing; 0.9 s cross-fades; seeded, so the same memories give the same film.
+- **Frames**: Canvas 2D at 30 fps (1080×1920, 1080×1080 or 1920×1080) — Ken Burns camera moves, warm grade, bokeh, light leak, vignette, film grain; "Polaroid" cards sized to each photo's shape over a softened copy of the photo. The app's fonts are loaded with `FontFace` from the same bytes as the PDF.
+- **Music**: an I–V–vi–IV piano/pad/bell score generated per film and rendered with `OfflineAudioContext` (synthetic reverb) — no licensed tracks, nothing downloaded.
+- **Encoding**: WebCodecs through [mediabunny](https://mediabunny.dev) — MP4 (H.264 + AAC), falling back to WebM (VP9/VP8 + Opus) where AAC can't be encoded (Firefox) so the music survives. Encoding is awaited frame by frame (backpressure); photos are decoded just before their scene (downscaled to ≤ 1.25× the frame) and released after; audio is interleaved in 1-second chunks.
+- **Phones**: React Native's engine has no WebCodecs, so the app shows "available on the web for now"; planned: the same package inside a WebView, or a native encoder. `@limy/film` is imported for types only in shared screens so mediabunny never enters the phone bundle.
+- Measured in Chrome: 30 s vertical film in ~10 s, 60 s square film in ~22 s (50 memories, 30 photos).
+
 ### 3.6 Auth
 
 In-house on proven primitives rather than a hosted IdP (keeps cost at €0 and user data in our DB): Argon2id password hashing (`@node-rs/argon2`), short-lived JWT access tokens (15 min, EdDSA) + opaque rotating refresh tokens stored hashed in `sessions`, reuse detection, Google Sign-In via ID-token verification (`google-auth-library`). Email via Resend or Amazon SES (Mailpit locally). Better Auth / Lucia-style libraries were considered; we may adopt Better Auth if implementation time slips, since it supports Prisma.
@@ -83,6 +94,7 @@ limy/
 │  ├─ crypto/       E2EE primitives & key management (shared by app; test vectors run in Node CI)
 │  ├─ design/       Design tokens (colors, type, spacing, radii, motion)
 │  ├─ pdf/          Memory-book layout + templates (pdf-lib), runs on the client
+│  ├─ film/         Memory films: storyboard, canvas frames, on-device music, WebCodecs encoding
 │  └─ config/       Shared tsconfig / eslint presets
 ├─ infra/
 │  ├─ docker-compose.yml   postgres, seaweedfs (S3), mailpit (local dev)

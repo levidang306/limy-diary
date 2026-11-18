@@ -2,7 +2,7 @@
 
 Limy is a private, end-to-end encrypted diary for couples: each partner keeps a personal diary, both share memories and photos in a common space, browse their timeline, and turn their journey into a PDF memory book.
 
-**Status:** Milestones 0–8 done (foundation, accounts, encryption keys, personal diary, encrypted photos, couple space, shared diary, memory timeline, PDF memory books). Next: Milestone 9 — admin dashboard.
+**Status:** Milestones 0–8 done (foundation, accounts, encryption keys, personal diary, encrypted photos, couple space, shared diary, memory timeline, PDF memory books, memory films on the web). Next: Milestone 9 — admin dashboard.
 
 ## Platforms
 
@@ -36,6 +36,7 @@ Limy is a private, end-to-end encrypted diary for couples: each partner keeps a 
 | `packages/contracts` | Zod schemas shared by API and clients                                      |
 | `packages/design`    | Design tokens (colours, type, spacing, moods)                              |
 | `packages/pdf`       | Memory-book PDFs (pdf-lib), laid out on the device                         |
+| `packages/film`      | Memory films: storyboard, canvas frames, on-device music, WebCodecs        |
 | `infra`              | Local services: Postgres, SeaweedFS (S3, stands in for R2), Mailpit        |
 
 ## Getting started

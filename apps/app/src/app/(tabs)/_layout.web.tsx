@@ -72,11 +72,7 @@ export default function WebTabsLayout() {
             const active = item.match(pathname);
             return (
               <Link key={item.label} href={item.href} asChild>
-                <Pressable
-                  style={{ flex: 1 }}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                >
+                <Pressable style={{ flex: 1 }} accessibilityRole="tab" aria-selected={active}>
                   <View style={styles.bottomItem}>
                     <SymbolView
                       name={{ web: item.icon } as never}
@@ -141,7 +137,7 @@ function SidebarItem({ item, active }: { item: Item; active: boolean }) {
     <Link href={item.href} asChild>
       <Pressable
         accessibilityRole="link"
-        accessibilityState={{ selected: active }}
+        aria-selected={active}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
       >

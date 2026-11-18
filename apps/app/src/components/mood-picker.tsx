@@ -21,7 +21,7 @@ export function MoodPicker({
           <Pressable
             key={m.id}
             accessibilityRole="radio"
-            accessibilityState={{ checked: active }}
+            aria-checked={active}
             accessibilityLabel={m.label}
             onPress={() => onChange(active ? undefined : m.id)}
             style={[
