@@ -11,6 +11,7 @@ import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { spacing } from '@/theme';
 
@@ -21,6 +22,7 @@ function daysLeft(deletedAt: string): number {
 }
 
 export default function Trash() {
+  const { t } = useI18n();
   const diary = useDiary();
   const [items, setItems] = useState<DiaryEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,7 +32,7 @@ export default function Trash() {
     let cancelled = false;
     diary.listTrash().then(
       (t) => !cancelled && setItems(t),
-      (e) => !cancelled && setError(e instanceof ApiError ? e.message : 'Could not load.'),
+      (e) => !cancelled && setError(e instanceof ApiError ? e.message : t('diary.trash.loadError')),
     );
     return () => {
       cancelled = true;
@@ -43,18 +45,18 @@ export default function Trash() {
     try {
       await fn();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+      setError(e instanceof ApiError ? e.message : t('common.genericError'));
     }
   }
 
   return (
     <Screen
-      title="Recently deleted"
-      subtitle={`Entries stay here for ${TRASH_RETENTION_DAYS} days, then they’re gone for good.`}
+      title={t('diary.trash.title')}
+      subtitle={t('diary.trash.subtitle', { count: TRASH_RETENTION_DAYS })}
       right={
         <Pressable onPress={() => router.replace('/diary')} accessibilityRole="button" hitSlop={12}>
           <Text color="primary" variant="bodyStrong">
-            Diary
+            {t('common.nav.diary')}
           </Text>
         </Pressable>
       }
@@ -63,27 +65,34 @@ export default function Trash() {
       {items?.length === 0 ? (
         <EmptyState
           emoji="🍃"
-          title="Nothing here"
-          body="Deleted entries appear here for 30 days."
+          title={t('diary.trash.emptyTitle')}
+          body={t('diary.trash.emptyBody', { count: TRASH_RETENTION_DAYS })}
         />
       ) : null}
       {items?.map((e) => (
         <View key={e.id} style={{ gap: spacing.sm }}>
           <EntryCard entry={e} onPress={() => undefined} />
           <Text variant="caption" color="textMuted">
-            Deleted · {daysLeft(e.deletedAt!)} days left
+            {t('diary.trash.daysLeft', { count: daysLeft(e.deletedAt!) })}
           </Text>
           {confirmPurge === e.id ? (
             <Card muted>
-              <Text>Delete forever? This can’t be undone.</Text>
-              <Button label="Delete forever" onPress={() => act(() => diary.purge(e.id))} />
-              <Button label="Cancel" variant="secondary" onPress={() => setConfirmPurge(null)} />
+              <Text>{t('diary.trash.confirm')}</Text>
+              <Button
+                label={t('diary.trash.deleteForever')}
+                onPress={() => act(() => diary.purge(e.id))}
+              />
+              <Button
+                label={t('common.actions.cancel')}
+                variant="secondary"
+                onPress={() => setConfirmPurge(null)}
+              />
             </Card>
           ) : (
             <View style={styles.row}>
               <View style={{ flex: 1 }}>
                 <Button
-                  label="Restore"
+                  label={t('diary.trash.restore')}
                   variant="secondary"
                   onPress={() => act(() => diary.restore(e.id))}
                 />
@@ -93,7 +102,7 @@ export default function Trash() {
                 accessibilityRole="button"
                 style={styles.purge}
               >
-                <Text color="danger">Delete forever</Text>
+                <Text color="danger">{t('diary.trash.deleteForever')}</Text>
               </Pressable>
             </View>
           )}

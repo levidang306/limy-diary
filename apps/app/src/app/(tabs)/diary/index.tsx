@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
@@ -13,13 +12,14 @@ import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay, monthRange, today } from '@/lib/dates';
 import { fonts, radii, spacing, useTheme } from '@/theme';
 
 export default function MyDiaryScreen() {
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const diary = useDiary();
   const now = new Date();
   const [cal, setCal] = useState({ y: now.getFullYear(), m: now.getMonth() });
@@ -42,14 +42,13 @@ export default function MyDiaryScreen() {
         setMarked(days);
         setError(null);
       },
-      (e) =>
-        !cancelled && setError(e instanceof ApiError ? e.message : 'Could not load your diary.'),
+      (e) => !cancelled && setError(e instanceof ApiError ? e.message : t('diary.my.loadError')),
     );
     return () => {
       cancelled = true;
     };
     // `diary.version` refreshes after saves/deletes elsewhere.
-  }, [cal.y, cal.m, diary, diary.version]);
+  }, [cal.y, cal.m, diary, diary.version, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +66,7 @@ export default function MyDiaryScreen() {
   useEffect(() => {
     if (!query.trim()) return;
     let cancelled = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       diary.search(query).then(
         (r) => !cancelled && setResults(r),
         () => undefined,
@@ -75,7 +74,7 @@ export default function MyDiaryScreen() {
     }, 250);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [query, diary]);
 
@@ -86,11 +85,11 @@ export default function MyDiaryScreen() {
   const searching = query.trim().length > 0;
 
   return (
-    <Screen title="My Diary" subtitle="Only you can read these 🔒">
+    <Screen title={t('common.nav.myDiary')} subtitle={t('diary.my.subtitle')}>
       <Segmented
         options={[
-          { value: 'mine', label: 'Mine' },
-          { value: 'ours', label: 'Ours' },
+          { value: 'mine', label: t('diary.tabs.mine') },
+          { value: 'ours', label: t('diary.tabs.ours') },
         ]}
         value="mine"
         onChange={(v) => v === 'ours' && router.push('/diary/our')}
@@ -104,9 +103,9 @@ export default function MyDiaryScreen() {
             setQuery(q);
             if (!q.trim()) setResults(null);
           }}
-          placeholder="Search your diary"
+          placeholder={t('diary.my.search')}
           placeholderTextColor={c.textMuted}
-          accessibilityLabel="Search your diary"
+          accessibilityLabel={t('diary.my.search')}
           style={[styles.searchInput, { color: c.text, fontFamily: fonts.sans }]}
         />
       </View>
@@ -117,8 +116,8 @@ export default function MyDiaryScreen() {
         <View style={{ gap: spacing.md }}>
           <Text variant="caption" color="textMuted">
             {results === null
-              ? 'Searching on this device…'
-              : `${results.length} result${results.length === 1 ? '' : 's'} · searched on this device`}
+              ? t('diary.my.searching')
+              : `${t('common.count.results', { count: results.length })} · ${t('diary.my.searchedOnDevice')}`}
           </Text>
           {results?.map((e) => (
             <EntryCard key={e.id} entry={e} />
@@ -132,7 +131,7 @@ export default function MyDiaryScreen() {
               month={cal.m}
               selected={selected}
               marked={marked}
-              locale={user?.locale}
+              locale={locale}
               onChangeMonth={(y, m) => {
                 setCal({ y, m });
                 setSelected(null);
@@ -145,12 +144,14 @@ export default function MyDiaryScreen() {
             <Pressable onPress={() => router.push('/diary/drafts')} accessibilityRole="link">
               <Notice>
                 <Text>
-                  {pending.local > 0 ? `${pending.local} not uploaded yet · ` : ''}
+                  {pending.local > 0
+                    ? `${t('diary.my.notUploaded', { count: pending.local })} · `
+                    : ''}
                   {pending.drafts > 0
-                    ? `${pending.drafts} draft${pending.drafts === 1 ? '' : 's'} · `
+                    ? `${t('diary.my.drafts', { count: pending.drafts })} · `
                     : ''}
                   <Text color="primary" variant="bodyStrong">
-                    Open drafts ›
+                    {t('diary.my.openDrafts')}
                   </Text>
                 </Text>
               </Notice>
@@ -160,29 +161,27 @@ export default function MyDiaryScreen() {
           <View style={styles.listHeader}>
             <Text variant="heading">
               {selected
-                ? formatDay(selected, user?.locale, {
+                ? formatDay(selected, locale, {
                     weekday: 'long',
                     day: 'numeric',
                     month: 'long',
                   })
-                : 'This month'}
+                : t('diary.thisMonth')}
             </Text>
             <Button
-              label="Write"
+              label={t('common.nav.write')}
               onPress={() => router.push(`/diary/write?date=${selected ?? today()}`)}
             />
           </View>
 
-          {entries === null && !error ? <Text color="textMuted">Loading…</Text> : null}
+          {entries === null && !error ? (
+            <Text color="textMuted">{t('common.status.loading')}</Text>
+          ) : null}
           {entries !== null && shown.length === 0 ? (
             <EmptyState
               emoji={selected ? '🌙' : '📖'}
-              title={selected ? 'Nothing written that day' : 'A blank page'}
-              body={
-                selected
-                  ? 'Want to write about it now?'
-                  : 'Entries you write this month will gather here.'
-              }
+              title={selected ? t('diary.my.emptyDayTitle') : t('diary.my.emptyMonthTitle')}
+              body={selected ? t('diary.my.emptyDayBody') : t('diary.my.emptyMonthBody')}
             />
           ) : null}
           {shown.map((e) => (
@@ -191,7 +190,7 @@ export default function MyDiaryScreen() {
 
           <Pressable onPress={() => router.push('/diary/trash')} accessibilityRole="link">
             <Text variant="caption" color="textMuted" center>
-              Recently deleted
+              {t('diary.trash.title')}
             </Text>
           </Pressable>
         </>

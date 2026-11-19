@@ -7,10 +7,12 @@ import { Button } from '@/components/button';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
 import { TextField, type TextFieldHandle } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 
 export default function SignIn() {
   const { signIn } = useAuth();
+  const { t } = useI18n();
   const { deleted } = useLocalSearchParams<{ deleted?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -19,31 +21,24 @@ export default function SignIn() {
   const passwordRef = useRef<TextFieldHandle>(null);
 
   async function submit() {
-    if (!email || !password) return setError('Enter your email and password.');
+    if (!email || !password) return setError(t('auth.signIn.missingFields'));
     setBusy(true);
     setError(null);
     try {
       await signIn({ email, password });
       // Navigation happens automatically: the protected (tabs) group becomes available.
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e.message : t('common.genericError'));
       setBusy(false);
     }
   }
 
   return (
-    <AuthScreen
-      title="A little diary for two"
-      subtitle="Write privately, share what you choose, and keep your story together."
-    >
-      {deleted && !error ? (
-        <Notice tone="success">
-          Your account and diary are deleted. Thank you for writing with Limy.
-        </Notice>
-      ) : null}
+    <AuthScreen title={t('auth.signIn.title')} subtitle={t('auth.signIn.subtitle')}>
+      {deleted && !error ? <Notice tone="success">{t('auth.signIn.accountDeleted')}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <TextField
-        label="Email"
+        label={t('auth.fields.email')}
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
@@ -55,7 +50,7 @@ export default function SignIn() {
       />
       <TextField
         ref={passwordRef}
-        label="Password"
+        label={t('auth.fields.password')}
         value={password}
         onChangeText={setPassword}
         secure
@@ -64,10 +59,10 @@ export default function SignIn() {
         returnKeyType="go"
         onSubmitEditing={submit}
       />
-      <Button label="Sign in" onPress={submit} loading={busy} />
-      <LinkText href="/forgot-password">Forgot your password?</LinkText>
+      <Button label={t('auth.signIn.submit')} onPress={submit} loading={busy} />
+      <LinkText href="/forgot-password">{t('auth.signIn.forgotPassword')}</LinkText>
       <Button
-        label="Create an account"
+        label={t('auth.signIn.createAccount')}
         variant="secondary"
         onPress={() => router.push('/sign-up')}
       />

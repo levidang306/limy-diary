@@ -28,6 +28,7 @@ import {
 } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
+import { translate } from '@/i18n/runtime';
 import { useKeys } from '@/auth/keys-context';
 import { sharedDekCtx, useCouple } from '@/couple/couple-store';
 import { api, ApiError } from '@/lib/api';
@@ -198,7 +199,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     umk: Uint8Array;
     userId: string;
   }> => {
-    if (!umk || !userId) throw new Error('Diary is locked');
+    if (!umk || !userId) throw new Error(translate('diary.errors.locked'));
     return { c: await getCrypto(), umk, userId };
   }, [umk, userId]);
 
@@ -392,7 +393,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         const dek = input.dek ?? c.randomKey();
         const shared = input.scope === 'SHARED';
         if (shared && (!csk || !spaceId || !cskVersion)) {
-          throw new Error('You need to be paired with your partner to share a memory.');
+          throw new Error(translate('diary.errors.needsCoupleToShare'));
         }
         saved = await api.request('POST', '/v1/entries', {
           body: {
@@ -428,7 +429,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
   const withDek = useCallback(
     async (id: string) => {
       const e = cache.current.get(id)?.dek ? cache.current.get(id)! : await fetchEntry(id);
-      if (!e.dek) throw new Error('This entry can’t be opened on this device.');
+      if (!e.dek) throw new Error(translate('diary.errors.unreadable'));
       return e as DiaryEntry & { dek: Uint8Array };
     },
     [fetchEntry],
@@ -437,7 +438,7 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
   const share = useCallback(
     async (id: string) => {
       const { c } = await ready();
-      if (!csk || !spaceId || !cskVersion) throw new Error('You’re not paired with anyone yet.');
+      if (!csk || !spaceId || !cskVersion) throw new Error(translate('diary.errors.notPaired'));
       const e = await withDek(id);
       const entry = await decrypt(
         await api.request('POST', `/v1/entries/${id}/share`, {
@@ -711,13 +712,16 @@ export function useDiary(): DiaryContextValue {
   return ctx;
 }
 
-/** First line / title for list rows. */
-export function entryHeadline(e: DiaryEntry): string {
-  if (!e.payload) return 'Can’t open this entry on this device';
+/** First line / title for list rows (pass `t` from `useI18n()` in components). */
+export function entryHeadline(
+  e: DiaryEntry,
+  t: (key: 'diary.unreadable' | 'diary.untitled') => string = translate,
+): string {
+  if (!e.payload) return t('diary.unreadable');
   const title = e.payload.title?.trim();
   if (title) return title;
   const first = e.payload.body.trim().split('\n')[0] ?? '';
-  return first.length > 80 ? `${first.slice(0, 80)}…` : first || 'Untitled';
+  return first.length > 80 ? `${first.slice(0, 80)}…` : first || t('diary.untitled');
 }
 
 export function entrySnippet(e: DiaryEntry): string {

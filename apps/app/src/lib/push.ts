@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
+import { translate } from '@/i18n/runtime';
 import { api } from '@/lib/api';
 import { localStore } from '@/lib/local-store';
 
@@ -35,7 +36,7 @@ async function setUp(): Promise<void> {
   if (!Device.isDevice) return; // simulators can't receive remote pushes
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('default', {
-      name: 'Memories',
+      name: translate('common.nav.memories'),
       // Re-exported from NotificationChannelManager.types (a runtime enum the import plugin can't follow).
       // eslint-disable-next-line import/namespace
       importance: Notifications.AndroidImportance.DEFAULT,

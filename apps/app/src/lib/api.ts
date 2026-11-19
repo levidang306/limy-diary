@@ -7,6 +7,8 @@ import {
 import { Platform } from 'react-native';
 import type { z } from 'zod';
 
+import { getLocale, translate, translateError } from '@/i18n/runtime';
+
 import { API_URL } from './config';
 import { tokenStore } from './token-store';
 
@@ -21,14 +23,17 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 
-  /** Message for a specific form field from a 422 response, if any. */
+  /**
+   * Message for a specific form field from a 422 response, if any. The server writes these in
+   * English; other languages get a generic "check this" message.
+   */
   fieldError(path: string): string | undefined {
-    return this.details?.find((d) => d.path === path)?.message;
+    const m = this.details?.find((d) => d.path === path)?.message;
+    return m && getLocale() !== 'en' ? translate('errors.VALIDATION_FAILED') : m;
   }
 }
 
-const NETWORK_ERROR = () =>
-  new ApiError(0, 'NETWORK', "Can't reach Limy right now. Check your connection and try again.");
+const NETWORK_ERROR = () => new ApiError(0, 'NETWORK', translate('errors.NETWORK'));
 
 type Listener = (session: AuthResponse | null) => void;
 
@@ -133,18 +138,14 @@ class ApiClient {
         return new ApiError(
           res.status,
           code,
-          message,
+          translateError(code, message),
           Array.isArray(details) ? (details as never) : undefined,
         );
       }
     } catch {
       // fall through
     }
-    return new ApiError(
-      res.status,
-      'HTTP_' + res.status,
-      'Something went wrong. Please try again.',
-    );
+    return new ApiError(res.status, 'HTTP_' + res.status, translate('common.genericError'));
   }
 }
 

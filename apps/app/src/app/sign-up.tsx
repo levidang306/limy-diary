@@ -9,11 +9,13 @@ import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
 import { Text } from '@/components/text';
 import { TextField, type TextFieldHandle } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { usePublicConfig } from '@/lib/public-config';
 
 export default function SignUp() {
   const { signUp } = useAuth();
+  const { t } = useI18n();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,13 +26,13 @@ export default function SignUp() {
 
   async function submit() {
     if (password.length < PASSWORD_MIN)
-      return setError(`Password must be at least ${PASSWORD_MIN} characters.`);
+      return setError(t('auth.passwordMin', { min: PASSWORD_MIN }));
     setBusy(true);
     setError(null);
     try {
       await signUp({ email, password, displayName: name });
     } catch (e) {
-      setError(e instanceof ApiError ? e : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e : t('common.genericError'));
       setBusy(false);
     }
   }
@@ -41,16 +43,11 @@ export default function SignUp() {
     typeof error === 'string' ? error : apiError && !apiError.details ? apiError.message : null;
 
   return (
-    <AuthScreen
-      title="Create your account"
-      subtitle="It takes a minute. Your partner can join later."
-    >
-      {!signupsOpen && !formMessage ? (
-        <Notice>Limy isn’t taking new sign-ups right now. Please check back soon.</Notice>
-      ) : null}
+    <AuthScreen title={t('auth.signUp.title')} subtitle={t('auth.signUp.subtitle')}>
+      {!signupsOpen && !formMessage ? <Notice>{t('auth.signUp.closed')}</Notice> : null}
       {formMessage ? <Notice tone="error">{formMessage}</Notice> : null}
       <TextField
-        label="Your name"
+        label={t('auth.fields.yourName')}
         value={name}
         onChangeText={setName}
         autoComplete="given-name"
@@ -62,7 +59,7 @@ export default function SignUp() {
       />
       <TextField
         ref={emailRef}
-        label="Email"
+        label={t('auth.fields.email')}
         value={email}
         onChangeText={setEmail}
         autoCapitalize="none"
@@ -75,44 +72,44 @@ export default function SignUp() {
       />
       <TextField
         ref={passwordRef}
-        label="Password"
+        label={t('auth.fields.password')}
         value={password}
         onChangeText={setPassword}
         secure
         autoComplete="new-password"
         textContentType="newPassword"
         returnKeyType="go"
-        hint={`At least ${PASSWORD_MIN} characters. A short sentence is easy to remember.`}
+        hint={t('auth.signUp.passwordHint', { min: PASSWORD_MIN })}
         error={apiError?.fieldError('password')}
         onSubmitEditing={submit}
       />
       <Text variant="caption" color="textMuted" center>
-        By creating an account you agree to the{' '}
+        {t('auth.signUp.agreeBefore')}
         <Text
           variant="caption"
           color="primary"
           onPress={() => router.push('/terms')}
           accessibilityRole="link"
         >
-          Terms of use
-        </Text>{' '}
-        and the{' '}
+          {t('auth.signUp.terms')}
+        </Text>
+        {t('auth.signUp.agreeBetween')}
         <Text
           variant="caption"
           color="primary"
           onPress={() => router.push('/privacy')}
           accessibilityRole="link"
         >
-          Privacy policy
+          {t('auth.signUp.privacy')}
         </Text>
-        . You must be 16 or older.
+        {t('auth.signUp.agreeAfter')}
       </Text>
-      <Button label="Create account" onPress={submit} loading={busy} />
+      <Button label={t('auth.signUp.submit')} onPress={submit} loading={busy} />
       <Text variant="caption" color="textMuted" center>
-        This password signs you in. You’ll also set a separate diary passphrase that only you know.
+        {t('auth.signUp.passwordNote')}
       </Text>
       <LinkText href="/sign-in" replace>
-        Already have an account? Sign in
+        {t('auth.signUp.haveAccount')}
       </LinkText>
     </AuthScreen>
   );

@@ -13,6 +13,7 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
 import { daysTogether, useCouple } from '@/couple/couple-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay, fromDay, today } from '@/lib/dates';
 import { spacing } from '@/theme';
@@ -20,6 +21,7 @@ import { spacing } from '@/theme';
 /** Couple space settings: names, the day you got together, invites, leaving. */
 export default function CoupleSettings() {
   const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   const [title, setTitle] = useState(couple.profile.title ?? '');
   const [startDate, setStartDate] = useState(couple.profile.startDate ?? null);
@@ -35,7 +37,7 @@ export default function CoupleSettings() {
 
   if (couple.status !== 'active' || !couple.space) {
     return (
-      <Screen title="Couple space">
+      <Screen title={t('settings.couple.title')}>
         <CoupleCard />
       </Screen>
     );
@@ -49,9 +51,12 @@ export default function CoupleSettings() {
         ...(title.trim() ? { title: title.trim() } : {}),
         ...(startDate ? { startDate } : {}),
       });
-      setMsg({ tone: 'success', text: 'Saved. Only the two of you can read this.' });
+      setMsg({ tone: 'success', text: t('settings.couple.saved') });
     } catch (e) {
-      setMsg({ tone: 'error', text: e instanceof ApiError ? e.message : 'Could not save.' });
+      setMsg({
+        tone: 'error',
+        text: e instanceof ApiError ? e.message : t('settings.couple.saveError'),
+      });
     } finally {
       setBusy(false);
     }
@@ -63,36 +68,49 @@ export default function CoupleSettings() {
       await couple.leave();
       router.replace('/');
     } catch (e) {
-      setMsg({ tone: 'error', text: e instanceof ApiError ? e.message : 'Could not leave.' });
+      setMsg({
+        tone: 'error',
+        text: e instanceof ApiError ? e.message : t('settings.couple.leaveError'),
+      });
       setBusy(false);
     }
   }
 
   const days = daysTogether(startDate ?? undefined);
+  const longDate = (d: string) =>
+    formatDay(d, locale, { day: 'numeric', month: 'long', year: 'numeric' });
   return (
-    <Screen title="Couple space" subtitle="Shared between the two of you · end-to-end encrypted">
+    <Screen title={t('settings.couple.title')} subtitle={t('settings.couple.subtitle')}>
       <CoupleCard />
 
       {couple.partner ? (
         <Card>
-          <Text variant="heading">Our details</Text>
+          <Text variant="heading">{t('settings.couple.detailsHeading')}</Text>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
           <TextField
-            label="Name for the two of you (optional)"
+            label={t('settings.couple.nameLabel')}
             value={title}
             onChangeText={setTitle}
             maxLength={60}
-            placeholder={`${user?.displayName} & ${couple.partner.displayName}`}
+            placeholder={t('settings.coupleName', {
+              me: user?.displayName ?? '',
+              partner: couple.partner.displayName,
+            })}
           />
           <View style={{ gap: spacing.xs }}>
             <Text variant="label" color="textMuted">
-              THE DAY YOU GOT TOGETHER
+              {t('settings.couple.startLabel')}
             </Text>
             <Button
               label={
                 startDate
-                  ? `${formatDay(startDate, user?.locale, { day: 'numeric', month: 'long', year: 'numeric' })}${days ? ` · ${days} days` : ''}`
-                  : 'Choose a date'
+                  ? days
+                    ? t('settings.couple.dateWithDays', {
+                        date: longDate(startDate),
+                        days: t('common.count.days', { count: days }),
+                      })
+                    : longDate(startDate)
+                  : t('settings.couple.chooseDate')
               }
               variant="secondary"
               onPress={() => setPicking((p) => !p)}
@@ -103,7 +121,7 @@ export default function CoupleSettings() {
               year={cal.y}
               month={cal.m}
               selected={startDate}
-              locale={user?.locale}
+              locale={locale}
               onChangeMonth={(y, m) => setCal({ y, m })}
               onSelect={(d) => {
                 if (d > today()) return;
@@ -112,37 +130,47 @@ export default function CoupleSettings() {
               }}
             />
           ) : null}
-          <Button label="Save" onPress={save} loading={busy && !leaving} />
+          <Button label={t('common.actions.save')} onPress={save} loading={busy && !leaving} />
         </Card>
       ) : null}
 
       <Card muted>
-        <Text variant="heading">Leave couple space</Text>
+        <Text variant="heading">{t('settings.couple.leaveHeading')}</Text>
         <Text color="textMuted">
-          You’ll lose access to your shared memories straight away, on every device.{' '}
-          {couple.partner ? `${couple.partner.displayName} keeps them.` : ''} Your personal diary
-          isn’t affected. What has already been seen can’t be “unseen”.
+          {[
+            t('settings.couple.leaveBody'),
+            couple.partner
+              ? t('settings.couple.leavePartnerKeeps', { name: couple.partner.displayName })
+              : null,
+            t('settings.couple.leaveBodyEnd'),
+          ]
+            .filter(Boolean)
+            .join(' ')}
         </Text>
         {leaving ? (
           <>
             <TextField
-              label={`Type ${LEAVE_CONFIRMATION} to confirm`}
+              label={t('settings.typeToConfirm', { word: LEAVE_CONFIRMATION })}
               value={confirm}
               onChangeText={setConfirm}
               autoCapitalize="characters"
               autoCorrect={false}
             />
             <Button
-              label="Leave"
+              label={t('settings.couple.leave')}
               onPress={leave}
               loading={busy}
               disabled={confirm.trim() !== LEAVE_CONFIRMATION}
             />
-            <Button label="Stay" variant="secondary" onPress={() => setLeaving(false)} />
+            <Button
+              label={t('settings.couple.stay')}
+              variant="secondary"
+              onPress={() => setLeaving(false)}
+            />
           </>
         ) : (
           <Button
-            label="Leave couple space…"
+            label={t('settings.couple.leaveStart')}
             variant="secondary"
             onPress={() => setLeaving(true)}
           />

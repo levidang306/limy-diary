@@ -16,24 +16,17 @@ import { TextField } from '@/components/text-field';
 import { VideoPlayer } from '@/components/video-player';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
-import { KIND_TITLES } from '@/lib/memory-book';
+import { kindTitle } from '@/lib/memory-book';
 import { canMakeFilmsHere, makeFilm } from '@/lib/memory-film';
 import { usePublicConfig } from '@/lib/public-config';
 import type { FilmStage, MadeFilm } from '@/lib/memory-film-types';
 import { saveFile } from '@/lib/save-file';
 import { radii, spacing, useTheme } from '@/theme';
 
-const LENGTHS: { value: FilmLength; label: string }[] = [
-  { value: 'short', label: '~30 sec' },
-  { value: 'medium', label: '~1 min' },
-  { value: 'long', label: '~2 min' },
-];
-const SHAPES: { value: FilmShape; label: string }[] = [
-  { value: 'vertical', label: 'Stories 9:16' },
-  { value: 'square', label: 'Square' },
-  { value: 'landscape', label: 'Wide 16:9' },
-];
+const LENGTHS: FilmLength[] = ['short', 'medium', 'long'];
+const SHAPES: FilmShape[] = ['vertical', 'square', 'landscape'];
 
 const mmss = (s: number) => {
   const total = Math.round(s);
@@ -43,6 +36,7 @@ const mmss = (s: number) => {
 /** "Memory film": a little romantic movie of your memories, made on this device. */
 export default function FilmScreen() {
   const { c } = useTheme();
+  const { t, locale } = useI18n();
   const { user } = useAuth();
   const couple = useCouple();
   const diary = useDiary();
@@ -50,7 +44,7 @@ export default function FilmScreen() {
   const enabled = usePublicConfig().features.memoryFilms;
   const { kind, period, estimate, paired, sections } = useScope({
     countPhotos: true,
-    invite: 'Invite your partner to make films of your shared memories too.',
+    invite: t('memories.film.invite'),
   });
   const [style, setStyle] = useState<FilmStyle>('film');
   const [shape, setShape] = useState<FilmShape>('vertical');
@@ -86,7 +80,7 @@ export default function FilmScreen() {
         {
           kind,
           period,
-          title: title.trim() || KIND_TITLES[kind],
+          title: title.trim() || kindTitle(kind, locale),
           style,
           shape,
           length,
@@ -99,14 +93,14 @@ export default function FilmScreen() {
           me: { id: user.id, name: user.displayName },
           partnerName: couple.partner?.displayName ?? null,
           startDate: couple.profile.startDate,
-          locale: user.locale ?? 'en',
+          locale,
         },
         setStage,
         signal.current,
       );
       if (!made) return;
       if (made.memoryCount === 0) {
-        setError('There are no memories in this period yet. Try another one.');
+        setError(t('memories.keepsake.empty'));
         return;
       }
       madeUrl.current = made.url;
@@ -116,10 +110,10 @@ export default function FilmScreen() {
       if (__DEV__) console.warn('Film failed', e);
       setError(
         e instanceof Error && e.name === 'FilmUnsupportedError'
-          ? 'This browser can’t make videos. Try a recent Chrome, Edge or Safari.'
+          ? t('memories.film.unsupported')
           : e instanceof ApiError
             ? e.message
-            : 'Something went wrong while making your film. Please try again.',
+            : t('memories.film.failed'),
       );
     } finally {
       setStage(null);
@@ -140,47 +134,42 @@ export default function FilmScreen() {
       hitSlop={12}
     >
       <Text color="primary" variant="bodyStrong">
-        Back
+        {t('common.actions.back')}
       </Text>
     </Pressable>
   );
 
   if (!enabled) {
     return (
-      <Screen title="Memory film" subtitle="A little movie of your story" right={back}>
-        <Notice>Memory films are paused for a little while. Please try again later.</Notice>
+      <Screen title={t('memories.film.title')} subtitle={t('memories.film.subtitle')} right={back}>
+        <Notice>{t('memories.film.paused')}</Notice>
       </Screen>
     );
   }
 
   if (!supported) {
     return (
-      <Screen title="Memory film" subtitle="A little movie of your story" right={back}>
-        <Notice>
-          Memory films are made in the Limy web app for now — your phone will get them soon. Open
-          Limy in a browser on your computer to make one.
-        </Notice>
+      <Screen title={t('memories.film.title')} subtitle={t('memories.film.subtitle')} right={back}>
+        <Notice>{t('memories.film.webOnly')}</Notice>
       </Screen>
     );
   }
 
   return (
     <Screen
-      title="Memory film 🎬"
-      subtitle="A little movie of your story, made on this device"
+      title={t('memories.film.titleReady')}
+      subtitle={t('memories.film.subtitleHere')}
       right={back}
     >
       <Notice>
-        {`Your film is made right here in this browser from your encrypted diary: the music, every frame and the video file. Nothing is uploaded.${
-          paired
-            ? ' Only memories you can open are used, so your partner’s private diary never is.'
-            : ''
-        }`}
+        {paired
+          ? `${t('memories.film.privacy')} ${t('memories.film.privacyPaired')}`
+          : t('memories.film.privacy')}
       </Notice>
 
       {sections}
 
-      <Section label="STYLE">
+      <Section label={t('memories.film.style')}>
         <View style={styles.row}>
           <StyleCard id="film" selected={style === 'film'} onPress={() => setStyle('film')} />
           <StyleCard
@@ -191,36 +180,52 @@ export default function FilmScreen() {
         </View>
       </Section>
 
-      <Section label="SHAPE">
-        <Segmented options={SHAPES} value={shape} onChange={setShape} />
+      <Section label={t('memories.film.shape')}>
+        <Segmented
+          options={SHAPES.map((v) => ({
+            value: v,
+            label: t(`memories.film.shapes.${v}` as const),
+          }))}
+          value={shape}
+          onChange={setShape}
+        />
       </Section>
 
-      <Section label="LENGTH">
-        <Segmented options={LENGTHS} value={length} onChange={setLength} />
+      <Section label={t('memories.film.length')}>
+        <Segmented
+          options={LENGTHS.map((v) => ({
+            value: v,
+            label: t(`memories.film.lengths.${v}` as const),
+          }))}
+          value={length}
+          onChange={setLength}
+        />
         <Text variant="caption" color="textMuted">
           {estimate && estimate.entries > 0
-            ? `Picks the most photo-worthy moments from ${estimate.entries} ${estimate.entries === 1 ? 'memory' : 'memories'}, spread across the whole period.`
-            : 'Picks moments spread across the whole period.'}
+            ? t('memories.film.picks', {
+                memories: t('common.count.memories', { count: estimate.entries }),
+              })
+            : t('memories.film.picksAny')}
         </Text>
       </Section>
 
-      <Section label="MAKE IT YOURS">
+      <Section label={t('memories.keepsake.makeItYours')}>
         <TextField
-          label="Title"
+          label={t('memories.film.titleField')}
           value={title}
           onChangeText={setTitle}
-          placeholder={KIND_TITLES[kind]}
+          placeholder={kindTitle(kind, locale)}
           maxLength={60}
         />
         <Toggle
-          label="Music"
-          hint="Soft piano, composed on your device for this film"
+          label={t('memories.film.music')}
+          hint={t('memories.film.musicHint')}
           value={music}
           onChange={setMusic}
         />
         {paired && kind !== 'PERSONAL' && couple.profile.startDate ? (
           <Toggle
-            label="Show how long you’ve been together"
+            label={t('memories.keepsake.showDuration')}
             value={showDuration}
             onChange={setShowDuration}
           />
@@ -233,12 +238,12 @@ export default function FilmScreen() {
         <Card>
           <Text variant="bodyStrong">
             {stage.stage === 'memories'
-              ? 'Opening your memories…'
+              ? t('memories.keepsake.opening')
               : p?.phase === 'music'
-                ? 'Composing your music…'
+                ? t('memories.film.stage.music')
                 : p?.phase === 'finishing'
-                  ? 'Wrapping it up…'
-                  : `Filming… ${Math.round(fraction * 100)}%`}
+                  ? t('memories.film.stage.finishing')
+                  : t('memories.film.stage.frames', { percent: Math.round(fraction * 100) })}
           </Text>
           <View style={[styles.track, { backgroundColor: c.surfaceMuted }]}>
             <View
@@ -249,52 +254,58 @@ export default function FilmScreen() {
             />
           </View>
           <Text variant="caption" color="textMuted">
-            Keep this tab open while your film is being made.
+            {t('memories.film.keepOpen')}
           </Text>
           <Button
-            label="Cancel"
+            label={t('common.actions.cancel')}
             variant="secondary"
             onPress={() => (signal.current.aborted = true)}
           />
         </Card>
       ) : film ? (
         <Card>
-          <Text variant="heading">Your film is ready 💞</Text>
+          <Text variant="heading">{t('memories.film.ready')}</Text>
           <VideoPlayer
             uri={film.url}
             aspectRatio={film.width / film.height}
-            label="Your memory film"
+            label={t('memories.film.playerLabel')}
           />
           <Text color="textMuted">
-            {mmss(film.duration)} · made from {film.memoryCount}{' '}
-            {film.memoryCount === 1 ? 'memory' : 'memories'} ·{' '}
-            {film.mimeType === 'video/mp4' ? 'MP4' : 'WebM'}
-            {film.hasAudio ? '' : ' · no music (this browser can’t encode audio)'}
+            {t('memories.film.details', {
+              duration: mmss(film.duration),
+              memories: t('common.count.memories', { count: film.memoryCount }),
+              format: film.mimeType === 'video/mp4' ? 'MP4' : 'WebM',
+            })}
+            {film.hasAudio ? '' : ` · ${t('memories.film.noMusic')}`}
           </Text>
           {film.unreadable || film.skippedPhotos ? (
             <Text variant="caption" color="textMuted">
-              {film.unreadable
-                ? `${film.unreadable} ${film.unreadable === 1 ? 'entry' : 'entries'} couldn’t be opened on this device and ${film.unreadable === 1 ? 'was' : 'were'} left out. `
-                : ''}
-              {film.skippedPhotos
-                ? `${film.skippedPhotos} ${film.skippedPhotos === 1 ? 'photo' : 'photos'} couldn’t be loaded.`
-                : ''}
+              {[
+                film.unreadable
+                  ? t('memories.keepsake.unreadable', { count: film.unreadable })
+                  : null,
+                film.skippedPhotos
+                  ? t('memories.keepsake.skippedPhotos', { count: film.skippedPhotos })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}
             </Text>
           ) : null}
           <Button
-            label="Download"
+            label={t('memories.film.download')}
             onPress={() =>
               saveFile(film.bytes, film.filename, film.mimeType).catch(() => undefined)
             }
           />
           <Text variant="caption" color="textMuted">
-            The video isn’t encrypted — keep it somewhere private.
+            {t('memories.film.notEncrypted')}
           </Text>
         </Card>
       ) : null}
 
       <Button
-        label={film ? 'Make another film' : 'Make our film 🎬'}
+        label={film ? t('memories.film.makeAnother') : t('memories.film.make')}
         variant={film ? 'secondary' : 'primary'}
         onPress={generate}
         disabled={busy || !period || estimate?.entries === 0}
@@ -315,13 +326,14 @@ function StyleCard({
   onPress: () => void;
 }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const film = id === 'film';
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       aria-checked={selected}
-      accessibilityLabel={film ? 'Warm film style' : 'Polaroid style'}
+      accessibilityLabel={t(`memories.film.styles.${id}.a11y` as const)}
       style={[
         styles.style,
         {
@@ -353,9 +365,9 @@ function StyleCard({
           </View>
         )}
       </View>
-      <Text variant="bodyStrong">{film ? 'Warm film' : 'Polaroid'}</Text>
+      <Text variant="bodyStrong">{t(`memories.film.styles.${id}.name` as const)}</Text>
       <Text variant="caption" color="textMuted" center>
-        {film ? 'Full-screen photos, slow camera moves' : 'Framed photos on a soft backdrop'}
+        {t(`memories.film.styles.${id}.body` as const)}
       </Text>
     </Pressable>
   );

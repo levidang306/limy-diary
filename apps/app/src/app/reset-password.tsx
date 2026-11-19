@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
 import { TextField } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 import { clearLinkTokenFromUrl, useLinkToken } from '@/lib/link-token';
 
@@ -14,6 +15,7 @@ import { clearLinkTokenFromUrl, useLinkToken } from '@/lib/link-token';
 export default function ResetPassword() {
   const token = useLinkToken();
   const { status, signOut } = useAuth();
+  const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [done, setDone] = useState(false);
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -22,7 +24,7 @@ export default function ResetPassword() {
   async function submit() {
     if (!token) return;
     if (password.length < PASSWORD_MIN)
-      return setError(`Password must be at least ${PASSWORD_MIN} characters.`);
+      return setError(t('auth.passwordMin', { min: PASSWORD_MIN }));
     setBusy(true);
     setError(null);
     try {
@@ -35,7 +37,7 @@ export default function ResetPassword() {
       if (status === 'signedIn') await signOut();
       setDone(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e : t('common.genericError'));
     } finally {
       setBusy(false);
     }
@@ -44,21 +46,19 @@ export default function ResetPassword() {
   const apiError = error instanceof ApiError ? error : null;
   if (!token) {
     return (
-      <AuthScreen title="Link not valid">
-        <Notice tone="error">
-          This reset link is incomplete. Open it again from the email, or request a new one.
-        </Notice>
-        <LinkText href="/forgot-password">Request a new link</LinkText>
+      <AuthScreen title={t('auth.resetPassword.invalidTitle')}>
+        <Notice tone="error">{t('auth.resetPassword.invalidBody')}</Notice>
+        <LinkText href="/forgot-password">{t('auth.resetPassword.requestNew')}</LinkText>
       </AuthScreen>
     );
   }
   return (
-    <AuthScreen title="Choose a new password">
+    <AuthScreen title={t('auth.resetPassword.title')}>
       {done ? (
         <>
-          <Notice tone="success">Your password was changed and every device was signed out.</Notice>
+          <Notice tone="success">{t('auth.resetPassword.done')}</Notice>
           <LinkText href="/sign-in" replace>
-            Sign in
+            {t('auth.resetPassword.signIn')}
           </LinkText>
         </>
       ) : (
@@ -67,17 +67,17 @@ export default function ResetPassword() {
             <Notice tone="error">{typeof error === 'string' ? error : apiError!.message}</Notice>
           ) : null}
           <TextField
-            label="New password"
+            label={t('auth.fields.newPassword')}
             value={password}
             onChangeText={setPassword}
             secure
             autoComplete="new-password"
             textContentType="newPassword"
-            hint={`At least ${PASSWORD_MIN} characters.`}
+            hint={t('auth.resetPassword.hint', { min: PASSWORD_MIN })}
             error={apiError?.fieldError('newPassword')}
             onSubmitEditing={submit}
           />
-          <Button label="Save new password" onPress={submit} loading={busy} />
+          <Button label={t('auth.resetPassword.submit')} onPress={submit} loading={busy} />
         </>
       )}
     </AuthScreen>

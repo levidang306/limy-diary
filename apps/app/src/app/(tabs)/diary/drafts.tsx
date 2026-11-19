@@ -2,17 +2,17 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { Card } from '@/components/card';
 import { EmptyState } from '@/components/empty-state';
 import { EntryCard } from '@/components/entry-card';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useDiary, type DiaryEntry, type LocalDraft } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 
 export default function Drafts() {
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const diary = useDiary();
   const [server, setServer] = useState<DiaryEntry[] | null>(null);
   const [local, setLocal] = useState<LocalDraft[]>([]);
@@ -33,32 +33,32 @@ export default function Drafts() {
   const back = (
     <Pressable onPress={() => router.replace('/diary')} accessibilityRole="button" hitSlop={12}>
       <Text color="primary" variant="bodyStrong">
-        Diary
+        {t('common.nav.diary')}
       </Text>
     </Pressable>
   );
 
   return (
-    <Screen title="Drafts" subtitle="Unfinished entries. Only you can see them." right={back}>
+    <Screen title={t('diary.drafts.title')} subtitle={t('diary.drafts.subtitle')} right={back}>
       {local.length > 0 ? (
         <>
           <Text variant="label" color="textMuted">
-            ON THIS DEVICE · NOT UPLOADED YET
+            {t('diary.drafts.onDevice')}
           </Text>
           {local.map((d) => (
             <Card
               key={d.id}
               onPress={() => router.push(`/diary/write?id=${d.id}`)}
-              accessibilityLabel="Continue writing"
+              accessibilityLabel={t('diary.drafts.continueWriting')}
             >
               <Text variant="label" color="textMuted">
-                {formatDay(d.occurredOn, user?.locale).toUpperCase()}
+                {formatDay(d.occurredOn, locale).toUpperCase()}
               </Text>
               <Text variant="heading" numberOfLines={1}>
-                {d.payload.title || d.payload.body.split('\n')[0] || 'Untitled'}
+                {d.payload.title || d.payload.body.split('\n')[0] || t('diary.untitled')}
               </Text>
               <Text variant="caption" color="primary">
-                Tap to continue and save
+                {t('diary.drafts.tapToContinue')}
               </Text>
             </Card>
           ))}
@@ -67,7 +67,7 @@ export default function Drafts() {
       {server && server.length > 0 ? (
         <>
           <Text variant="label" color="textMuted">
-            SAVED DRAFTS
+            {t('diary.drafts.saved')}
           </Text>
           {server.map((e) => (
             <EntryCard
@@ -81,8 +81,8 @@ export default function Drafts() {
       {server !== null && server.length === 0 && local.length === 0 ? (
         <EmptyState
           emoji="✍️"
-          title="No drafts"
-          body="Use “Save as draft” when you want to finish an entry later."
+          title={t('diary.drafts.emptyTitle')}
+          body={t('diary.drafts.emptyBody')}
         />
       ) : null}
     </Screen>

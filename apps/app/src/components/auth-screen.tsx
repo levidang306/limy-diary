@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { radii, shadows, spacing, useTheme } from '@/theme';
 
+import { LanguageSwitch } from './language-switch';
 import { MaintenanceNotice } from './maintenance-notice';
 import { Text } from './text';
 
@@ -46,6 +47,9 @@ export function AuthScreen({
             <View style={{ gap: spacing.lg, marginTop: spacing.lg }}>
               <MaintenanceNotice />
               {children}
+            </View>
+            <View style={{ marginTop: spacing.lg }}>
+              <LanguageSwitch />
             </View>
           </View>
         </ScrollView>

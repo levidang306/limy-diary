@@ -9,22 +9,23 @@ import { Notice } from '@/components/notice';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
 import { useCouple, type InvitePreview } from '@/couple/couple-store';
+import { translate, useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { getPendingInvite, setPendingInvite } from '@/lib/pending-invite';
 import { spacing } from '@/theme';
 
 function message(e: unknown): string {
   if (e instanceof ApiError) {
-    if (e.code === 'EMAIL_NOT_VERIFIED')
-      return 'Please confirm your email first — check your inbox, then come back to this link.';
+    if (e.code === 'EMAIL_NOT_VERIFIED') return translate('auth.join.emailNotVerified');
     return e.message;
   }
-  return e instanceof Error ? e.message : 'Something went wrong. Please try again.';
+  return e instanceof Error ? e.message : translate('common.genericError');
 }
 
 /** Join your partner's couple space with an invite link or code (ENCRYPTION.md §6.5). */
 export default function Join() {
   const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   const [code, setCode] = useState(() => getPendingInvite() ?? '');
   const [preview, setPreview] = useState<InvitePreview | null>(null);
@@ -81,7 +82,7 @@ export default function Join() {
 
   const close = (
     <Button
-      label="Back to my diary"
+      label={t('auth.join.backToDiary')}
       variant="secondary"
       onPress={() => {
         setPendingInvite(null);
@@ -92,13 +93,8 @@ export default function Join() {
 
   if (couple.status === 'active' || couple.status === 'waitingForKey') {
     return (
-      <AuthScreen
-        title="You’re already paired"
-        subtitle="Limy is for two — you can be in one couple space at a time."
-      >
-        <Notice>
-          To join someone else, leave your current couple space first (Settings → Couple space).
-        </Notice>
+      <AuthScreen title={t('auth.join.pairedTitle')} subtitle={t('auth.join.pairedSubtitle')}>
+        <Notice>{t('auth.join.pairedNote')}</Notice>
         {close}
       </AuthScreen>
     );
@@ -106,8 +102,8 @@ export default function Join() {
 
   if (declined) {
     return (
-      <AuthScreen title="Invite declined">
-        <Text color="textMuted">We’ve let the invite go. Nothing was shared.</Text>
+      <AuthScreen title={t('auth.join.declinedTitle')}>
+        <Text color="textMuted">{t('auth.join.declinedBody')}</Text>
         {close}
       </AuthScreen>
     );
@@ -116,30 +112,29 @@ export default function Join() {
   if (preview) {
     return (
       <AuthScreen
-        title={`${preview.info.inviterName} invited you`}
-        subtitle="Share a little diary together."
+        title={t('auth.join.invitedTitle', { name: preview.info.inviterName })}
+        subtitle={t('auth.join.invitedSubtitle')}
       >
         {error ? <Notice tone="error">{error}</Notice> : null}
         <View style={{ gap: spacing.sm }}>
-          <Text>💞 You’ll both see shared memories, photos and notes.</Text>
-          <Text>
-            🔒 Your personal diary stays yours — {preview.info.inviterName} never sees it unless you
-            share an entry.
-          </Text>
-          <Text>🗝️ The shared key is end-to-end encrypted between your devices.</Text>
+          <Text>{t('auth.join.pointShared')}</Text>
+          <Text>{t('auth.join.pointPrivate', { name: preview.info.inviterName })}</Text>
+          <Text>{t('auth.join.pointEncrypted')}</Text>
         </View>
         <Text variant="caption" color="textMuted">
-          Signed in as {user?.email}. This invite expires{' '}
-          {new Date(preview.info.expiresAt).toLocaleDateString(user?.locale)}.
+          {t('auth.join.expires', {
+            email: user?.email ?? '',
+            date: new Date(preview.info.expiresAt).toLocaleDateString(locale),
+          })}
         </Text>
         <Button
-          label={`Join ${preview.info.inviterName}`}
+          label={t('auth.join.accept', { name: preview.info.inviterName })}
           onPress={accept}
           loading={busy === 'accept'}
           disabled={busy !== null}
         />
         <Button
-          label="Decline"
+          label={t('auth.join.decline')}
           variant="secondary"
           onPress={decline}
           loading={busy === 'decline'}
@@ -150,13 +145,10 @@ export default function Join() {
   }
 
   return (
-    <AuthScreen
-      title="Join your partner"
-      subtitle="Enter the 16-character code your partner shared with you."
-    >
+    <AuthScreen title={t('auth.join.title')} subtitle={t('auth.join.subtitle')}>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <TextField
-        label="Invite code"
+        label={t('auth.fields.inviteCode')}
         value={code}
         onChangeText={setCode}
         autoCapitalize="characters"
@@ -165,7 +157,7 @@ export default function Join() {
         onSubmitEditing={() => check()}
       />
       <Button
-        label="Continue"
+        label={t('common.actions.continue')}
         onPress={() => check()}
         loading={busy === 'check'}
         disabled={code.replace(/[\s-]/g, '').length < 16}

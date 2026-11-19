@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
+import { mailLang, type Lang } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** What goes over the wire to the push service. Never diary content — only who did what. */
@@ -46,6 +47,21 @@ export class ExpoPushTransport implements PushTransport {
  * Partner notifications (PRD US-S4). Copy is deliberately generic — the server can't read entries,
  * and lock screens are public. Failures never affect the request that triggered them.
  */
+/** Content-free notification texts (names only — never diary content). */
+const PUSH_TEXT: Record<
+  Lang,
+  { shared: (name: string) => string; comment: (name: string | null) => string }
+> = {
+  en: {
+    shared: (name) => `${name} shared a new memory 💌`,
+    comment: (name) => `${name ?? 'Your partner'} left a note on a memory`,
+  },
+  vi: {
+    shared: (name) => `${name} vừa chia sẻ một kỷ niệm mới 💌`,
+    comment: (name) => `${name ?? 'Người ấy'} vừa để lại lời nhắn trên một kỷ niệm`,
+  },
+};
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -57,7 +73,7 @@ export class NotificationsService {
 
   /** "<name> shared a new memory 💌" to the partner of `actorId`. */
   sharedMemory(actorId: string, entryId: string): Promise<void> {
-    return this.toPartner(actorId, (name) => `${name} shared a new memory 💌`, {
+    return this.toPartner(actorId, (name, lang) => PUSH_TEXT[lang].shared(name), {
       type: 'shared-memory',
       entryId,
     });
@@ -72,14 +88,17 @@ export class NotificationsService {
     });
     await this.deliver(
       entryAuthorId,
-      `${actor?.displayName ?? 'Your partner'} left a note on a memory`,
-      { type: 'comment', entryId },
+      (lang) => PUSH_TEXT[lang].comment(actor?.displayName ?? null),
+      {
+        type: 'comment',
+        entryId,
+      },
     );
   }
 
   private async toPartner(
     actorId: string,
-    text: (name: string) => string,
+    text: (name: string, lang: Lang) => string,
     data: PushMessage['data'],
   ): Promise<void> {
     const me = await this.prisma.coupleMember.findFirst({
@@ -91,16 +110,23 @@ export class NotificationsService {
       where: { coupleSpaceId: me.coupleSpaceId, leftAt: null, NOT: { userId: actorId } },
       select: { userId: true },
     });
-    if (partner) await this.deliver(partner.userId, text(me.user.displayName), data);
+    if (partner)
+      await this.deliver(partner.userId, (lang) => text(me.user.displayName, lang), data);
   }
 
-  private async deliver(userId: string, body: string, data: PushMessage['data']): Promise<void> {
+  /** Text is chosen in the recipient's language (their account setting). */
+  private async deliver(
+    userId: string,
+    text: (lang: Lang) => string,
+    data: PushMessage['data'],
+  ): Promise<void> {
     try {
-      const devices = await this.prisma.pushDevice.findMany({
-        where: { userId },
-        select: { token: true },
-      });
+      const [devices, recipient] = await Promise.all([
+        this.prisma.pushDevice.findMany({ where: { userId }, select: { token: true } }),
+        this.prisma.user.findUnique({ where: { id: userId }, select: { locale: true } }),
+      ]);
       if (devices.length === 0) return;
+      const body = text(mailLang(recipient?.locale));
       const messages = devices.map((d) => ({
         to: d.token,
         title: 'Limy',

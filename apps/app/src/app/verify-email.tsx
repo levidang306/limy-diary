@@ -5,14 +5,17 @@ import { AuthScreen } from '@/components/auth-screen';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
 import { Text } from '@/components/text';
+import { translate, useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 import { clearLinkTokenFromUrl, useLinkToken } from '@/lib/link-token';
 
 export default function VerifyEmail() {
   const token = useLinkToken();
   const { status, reloadUser } = useAuth();
+  const { t } = useI18n();
   const [state, setState] = useState<'working' | 'done' | 'failed'>(token ? 'working' : 'failed');
-  const [message, setMessage] = useState('This link is incomplete.');
+  // null: the link is incomplete (no token).
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -21,7 +24,7 @@ export default function VerifyEmail() {
       .then(() => setState('done'))
       .catch((e) => {
         clearLinkTokenFromUrl();
-        setMessage(e instanceof ApiError ? e.message : 'Something went wrong.');
+        setMessage(e instanceof ApiError ? e.message : translate('common.genericError'));
         setState('failed');
       });
   }, [token]);
@@ -32,16 +35,18 @@ export default function VerifyEmail() {
   }, [state, status, reloadUser]);
 
   return (
-    <AuthScreen title="Confirm your email">
-      {state === 'working' ? <Text color="textMuted">Confirming…</Text> : null}
-      {state === 'done' ? (
-        <Notice tone="success">Thank you — your email is confirmed.</Notice>
-      ) : null}
+    <AuthScreen title={t('auth.verifyEmail.title')}>
+      {state === 'working' ? <Text color="textMuted">{t('auth.verifyEmail.working')}</Text> : null}
+      {state === 'done' ? <Notice tone="success">{t('auth.verifyEmail.done')}</Notice> : null}
       {state === 'failed' ? (
-        <Notice tone="error">{`${message} You can send a new link from your profile.`}</Notice>
+        <Notice tone="error">
+          {t('auth.verifyEmail.failed', {
+            message: message ?? t('auth.verifyEmail.incomplete'),
+          })}
+        </Notice>
       ) : null}
       <LinkText href="/" replace>
-        {status === 'signedIn' ? 'Open Limy' : 'Go to sign in'}
+        {t(status === 'signedIn' ? 'auth.verifyEmail.openLimy' : 'auth.verifyEmail.goToSignIn')}
       </LinkText>
     </AuthScreen>
   );

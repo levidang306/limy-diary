@@ -1,3 +1,4 @@
+import { TRASH_RETENTION_DAYS } from '@limy/contracts';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -6,13 +7,14 @@ import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { EntrySocial } from '@/components/entry-social';
-import { moodEmoji } from '@/components/mood-picker';
+import { moodEmoji, moodLabel } from '@/components/mood-picker';
 import { Notice } from '@/components/notice';
 import { EncryptedImage } from '@/components/photo-thumb';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useAuthorName, useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay } from '@/lib/dates';
 import { moods, spacing } from '@/theme';
@@ -20,6 +22,7 @@ import { moods, spacing } from '@/theme';
 export default function EntryView() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user } = useAuth();
+  const { t, locale } = useI18n();
   const diary = useDiary();
   const couple = useCouple();
   const authorName = useAuthorName();
@@ -43,8 +46,8 @@ export default function EntryView() {
         !cancelled &&
         setError(
           e instanceof ApiError && e.status === 404
-            ? 'This entry no longer exists.'
-            : 'Could not load this entry.',
+            ? t('diary.entry.notFound')
+            : t('diary.entry.loadError'),
         ),
     );
     return () => {
@@ -59,7 +62,7 @@ export default function EntryView() {
       await diary.remove(id);
       router.replace(entry?.scope === 'SHARED' ? '/diary/our' : '/diary');
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not delete.');
+      setError(e instanceof ApiError ? e.message : t('diary.entry.deleteError'));
       setBusy(false);
     }
   }
@@ -72,7 +75,7 @@ export default function EntryView() {
       setConfirming(null);
     } catch (e) {
       setError(
-        e instanceof ApiError || e instanceof Error ? e.message : 'Could not change sharing.',
+        e instanceof ApiError || e instanceof Error ? e.message : t('diary.entry.shareError'),
       );
     } finally {
       setBusy(false);
@@ -90,15 +93,19 @@ export default function EntryView() {
       hitSlop={12}
     >
       <Text color="primary" variant="bodyStrong">
-        Back
+        {t('common.actions.back')}
       </Text>
     </Pressable>
   );
 
   if (!entry) {
     return (
-      <Screen title="Entry" right={back}>
-        {error ? <Notice tone="error">{error}</Notice> : <Text color="textMuted">Opening…</Text>}
+      <Screen title={t('diary.entry.title')} right={back}>
+        {error ? (
+          <Notice tone="error">{error}</Notice>
+        ) : (
+          <Text color="textMuted">{t('diary.opening')}</Text>
+        )}
       </Screen>
     );
   }
@@ -106,14 +113,14 @@ export default function EntryView() {
   const mood = moods.find((m) => m.id === entry.payload?.mood);
   const mine = entry.authorId === user?.id;
   const shared = entry.scope === 'SHARED';
-  const partnerName = couple.partner?.displayName ?? 'your partner';
+  const partnerName = couple.partner?.displayName ?? t('diary.entry.yourPartner');
   const canShare =
     mine && !shared && entry.status === 'PUBLISHED' && couple.status === 'active' && !!couple.csk;
   return (
     <Screen
       title={
         entry.payload?.title ||
-        formatDay(entry.occurredOn, user?.locale, {
+        formatDay(entry.occurredOn, locale, {
           weekday: 'long',
           day: 'numeric',
           month: 'long',
@@ -123,7 +130,7 @@ export default function EntryView() {
     >
       <View style={styles.meta}>
         <Text variant="label" color="textMuted">
-          {formatDay(entry.occurredOn, user?.locale, {
+          {formatDay(entry.occurredOn, locale, {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
@@ -132,19 +139,21 @@ export default function EntryView() {
         </Text>
         {mood ? (
           <Text variant="label" color="textMuted">
-            {moodEmoji(mood.id)} {mood.label.toUpperCase()}
+            {moodEmoji(mood.id)} {moodLabel(t, mood.id).toUpperCase()}
           </Text>
         ) : null}
         {entry.status === 'DRAFT' ? (
           <Text variant="label" color="primary">
-            DRAFT
+            {t('diary.entry.draft')}
           </Text>
         ) : null}
         <Text variant="label" color={shared ? 'primary' : 'textMuted'}>
-          {shared ? `💞 SHARED · BY ${authorName(entry.authorId).toUpperCase()}` : '🔒 ONLY YOU'}
+          {shared
+            ? t('diary.entry.sharedBy', { name: authorName(entry.authorId).toUpperCase() })
+            : t('diary.entry.onlyYou')}
         </Text>
       </View>
-      {entry.deletedAt ? <Notice>This entry is in Recently deleted.</Notice> : null}
+      {entry.deletedAt ? <Notice>{t('diary.entry.inTrash')}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {entry.media.length ? (
         <View style={styles.photos}>
@@ -153,7 +162,10 @@ export default function EntryView() {
               key={m.id}
               onPress={() => router.push(`/diary/photos/${entry.id}?i=${i}`)}
               accessibilityRole="button"
-              accessibilityLabel={`Open photo ${i + 1} of ${entry.media.length}`}
+              accessibilityLabel={t('diary.entry.openPhoto', {
+                n: i + 1,
+                total: entry.media.length,
+              })}
               style={entry.media.length === 1 ? styles.single : styles.tile}
             >
               <EncryptedImage
@@ -173,9 +185,7 @@ export default function EntryView() {
           </Text>
         ) : (
           <Text color="textMuted">
-            {shared
-              ? 'This memory can’t be opened on this device yet — the couple key is missing. If you reset your diary, ask your partner to share the key again.'
-              : 'This entry can’t be opened on this device — it was encrypted with a different diary key.'}
+            {shared ? t('diary.entry.sharedLocked') : t('diary.entry.privateLocked')}
           </Text>
         )}
       </Card>
@@ -185,39 +195,41 @@ export default function EntryView() {
       {mine && !entry.deletedAt && entry.payload ? (
         <>
           <Button
-            label="Edit"
+            label={t('common.actions.edit')}
             variant="secondary"
             onPress={() => router.push(`/diary/write?id=${entry.id}`)}
           />
           {confirming === 'share' ? (
             <Card muted>
-              <Text>
-                Share this entry with {partnerName}? They’ll be able to read it, see its photos,
-                react and leave notes. You can take it back later.
-              </Text>
-              <Button label="Share it 💞" onPress={() => changeSharing('share')} loading={busy} />
-              <Button label="Not now" variant="secondary" onPress={() => setConfirming(null)} />
+              <Text>{t('diary.entry.shareConfirm', { name: partnerName })}</Text>
+              <Button
+                label={t('diary.entry.shareIt')}
+                onPress={() => changeSharing('share')}
+                loading={busy}
+              />
+              <Button
+                label={t('diary.entry.notNow')}
+                variant="secondary"
+                onPress={() => setConfirming(null)}
+              />
             </Card>
           ) : canShare ? (
             <Button
-              label={`Share with ${partnerName}`}
+              label={t('diary.entry.shareWith', { name: partnerName })}
               variant="secondary"
               onPress={() => setConfirming('share')}
             />
           ) : null}
           {confirming === 'unshare' ? (
             <Card muted>
-              <Text>
-                Make this private again? {partnerName} won’t see it any more, and its reactions and
-                notes will be removed. (Anything they already saw or copied can’t be un-seen.)
-              </Text>
+              <Text>{t('diary.entry.unshareConfirm', { name: partnerName })}</Text>
               <Button
-                label="Make it private"
+                label={t('diary.entry.makeItPrivate')}
                 onPress={() => changeSharing('unshare')}
                 loading={busy}
               />
               <Button
-                label="Keep sharing"
+                label={t('diary.entry.keepSharing')}
                 variant="secondary"
                 onPress={() => setConfirming(null)}
               />
@@ -225,23 +237,31 @@ export default function EntryView() {
           ) : shared ? (
             <Pressable onPress={() => setConfirming('unshare')} accessibilityRole="button">
               <Text color="primary" center>
-                Make private
+                {t('diary.entry.makePrivate')}
               </Text>
             </Pressable>
           ) : null}
           {confirming === 'delete' ? (
             <Card muted>
               <Text>
-                Move this entry to Recently deleted?{' '}
-                {shared ? `${partnerName} won’t see it there. ` : ''}You can restore it for 30 days.
+                {shared
+                  ? t('diary.entry.deleteConfirmShared', {
+                      name: partnerName,
+                      count: TRASH_RETENTION_DAYS,
+                    })
+                  : t('diary.entry.deleteConfirm', { count: TRASH_RETENTION_DAYS })}
               </Text>
-              <Button label="Delete" onPress={remove} loading={busy} />
-              <Button label="Keep it" variant="secondary" onPress={() => setConfirming(null)} />
+              <Button label={t('common.actions.delete')} onPress={remove} loading={busy} />
+              <Button
+                label={t('diary.entry.keepIt')}
+                variant="secondary"
+                onPress={() => setConfirming(null)}
+              />
             </Card>
           ) : (
             <Pressable onPress={() => setConfirming('delete')} accessibilityRole="button">
               <Text color="danger" center>
-                Delete entry
+                {t('diary.entry.deleteEntry')}
               </Text>
             </Pressable>
           )}

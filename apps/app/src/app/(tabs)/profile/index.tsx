@@ -6,9 +6,11 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { LanguageSwitch } from '@/components/language-switch';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { VerifyEmailBanner } from '@/components/verify-email-banner';
+import { useI18n } from '@/i18n';
 import { api } from '@/lib/api';
 import { spacing, useTheme } from '@/theme';
 
@@ -40,6 +42,7 @@ function Row({ title, detail, href }: { title: string; detail: string; href?: Hr
 
 export default function ProfileScreen() {
   const { user, signOut } = useAuth();
+  const { t, locale } = useI18n();
   const [signingOut, setSigningOut] = useState(false);
   const [storage, setStorage] = useState<StorageUsage | null>(null);
   useEffect(() => {
@@ -53,13 +56,14 @@ export default function ProfileScreen() {
     };
   }, []);
   if (!user) return null;
+  const num = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const mb = (b: number) =>
     b >= 1024 ** 3
-      ? `${(b / 1024 ** 3).toFixed(1)} GB`
-      : `${Math.max(0.1, b / 1024 ** 2).toFixed(1)} MB`;
+      ? `${num.format(b / 1024 ** 3)} GB`
+      : `${num.format(Math.max(0.1, b / 1024 ** 2))} MB`;
 
   return (
-    <Screen title={Platform.OS === 'web' ? 'Settings' : 'Profile'}>
+    <Screen title={t(Platform.OS === 'web' ? 'common.nav.settings' : 'common.nav.profile')}>
       <Card>
         <Text variant="heading">{user.displayName}</Text>
         <Text color="textMuted">{user.email}</Text>
@@ -67,64 +71,86 @@ export default function ProfileScreen() {
       <VerifyEmailBanner />
       <Card style={{ paddingVertical: spacing.xs }}>
         <Row
-          title="Export our journey"
-          detail="Turn your memories into a PDF book"
+          title={t('settings.profile.exportTitle')}
+          detail={t('settings.profile.exportDetail')}
           href="/profile/export"
         />
         <Row
-          title="Diary lock"
-          detail="Passphrase, recovery code, lock this device"
+          title={t('settings.profile.diaryLockTitle')}
+          detail={t('settings.profile.diaryLockDetail')}
           href="/profile/diary-lock"
         />
         <Row
-          title="Couple space"
-          detail="Your partner, the day you met, invites"
+          title={t('settings.profile.coupleTitle')}
+          detail={t('settings.profile.coupleDetail')}
           href="/profile/couple"
         />
         <Row
-          title="Photo storage"
+          title={t('settings.profile.storageTitle')}
           detail={
             storage
-              ? `${mb(storage.usedBytes)} of ${mb(storage.quotaBytes)} used · encrypted`
-              : 'Checking…'
+              ? t('settings.profile.storageDetail', {
+                  used: mb(storage.usedBytes),
+                  quota: mb(storage.quotaBytes),
+                })
+              : t('settings.profile.storageChecking')
           }
         />
       </Card>
+      <Card>
+        <Text variant="bodyStrong">{t('common.language.label')}</Text>
+        <Text variant="caption" color="textMuted">
+          {t('settings.profile.languageDetail')}
+        </Text>
+        <LanguageSwitch />
+      </Card>
       <Card style={{ paddingVertical: spacing.xs }}>
         <Row
-          title="Signed-in devices"
-          detail="See where you’re signed in and sign out remotely"
+          title={t('settings.profile.devicesTitle')}
+          detail={t('settings.profile.devicesDetail')}
           href="/profile/devices"
         />
         {user.hasPassword ? (
-          <Row title="Change password" detail="Your login password" href="/profile/password" />
+          <Row
+            title={t('settings.profile.passwordTitle')}
+            detail={t('settings.profile.passwordDetail')}
+            href="/profile/password"
+          />
         ) : null}
         <Row
-          title="Delete account"
-          detail="Remove your account and diary for good"
+          title={t('settings.profile.deleteTitle')}
+          detail={t('settings.profile.deleteDetail')}
           href="/profile/delete-account"
         />
         <Row
-          title="Report a problem"
-          detail="Tell the Limy team about a bug, your account or your safety"
+          title={t('settings.profile.reportTitle')}
+          detail={t('settings.profile.reportDetail')}
           href="/profile/report"
         />
       </Card>
       <Card style={{ paddingVertical: spacing.xs }}>
-        <Row title="Privacy policy" detail="What Limy can and can’t see" href="/privacy" />
-        <Row title="Terms of use" detail="The agreement between you and Limy" href="/terms" />
+        <Row
+          title={t('settings.profile.privacyTitle')}
+          detail={t('settings.profile.privacyDetail')}
+          href="/privacy"
+        />
+        <Row
+          title={t('settings.profile.termsTitle')}
+          detail={t('settings.profile.termsDetail')}
+          href="/terms"
+        />
       </Card>
       {LABS_ENABLED ? (
         <Card muted style={{ paddingVertical: spacing.xs }}>
           <Row
-            title="Crypto lab"
-            detail="Self-test & Argon2id benchmark for this device"
+            title={t('settings.profile.labTitle')}
+            detail={t('settings.profile.labDetail')}
             href="/lab/crypto"
           />
         </Card>
       ) : null}
       <Button
-        label="Sign out"
+        label={t('settings.profile.signOut')}
         variant="secondary"
         loading={signingOut}
         onPress={async () => {
@@ -133,7 +159,7 @@ export default function ProfileScreen() {
         }}
       />
       <Text variant="caption" color="textMuted" center>
-        Limy 0.1.0 · made with care for two
+        {t('settings.profile.footer', { version: '0.1.0' })}
       </Text>
     </Screen>
   );

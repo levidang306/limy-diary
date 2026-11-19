@@ -7,7 +7,7 @@ import { Errors } from '../common/errors.js';
 import { randomToken, sha256 } from '../common/secure-random.js';
 import type { TokenType, User } from '../generated/prisma/client.js';
 import { MailService } from '../mail/mail.service.js';
-import { resetPasswordMail, verifyEmailMail } from '../mail/templates.js';
+import { mailLang, resetPasswordMail, verifyEmailMail } from '../mail/templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GoogleVerifier } from './google-verifier.js';
 import { LoginLimiter } from './login-limiter.js';
@@ -73,6 +73,7 @@ export class AuthService {
     password: string;
     displayName: string;
     device: Device;
+    locale?: 'en' | 'vi';
   }): Promise<AuthResult> {
     if (!(await this.config.get('signups.enabled'))) throw Errors.signupsClosed();
     await this.assertPasswordAllowed(input.password);
@@ -86,6 +87,7 @@ export class AuthService {
       data: {
         email: input.email,
         displayName: input.displayName,
+        ...(input.locale ? { locale: input.locale } : {}),
         passwordHash: await hashPassword(input.password),
       },
       include: USER_INCLUDE,
@@ -119,7 +121,11 @@ export class AuthService {
    * - existing account NOT verified → the Google-verified owner takes it over: any password set by
    *   whoever registered the address is removed and their sessions revoked (pre-hijacking defence).
    */
-  async loginWithGoogle(input: { idToken: string; device: Device }): Promise<AuthResult> {
+  async loginWithGoogle(input: {
+    idToken: string;
+    device: Device;
+    locale?: 'en' | 'vi';
+  }): Promise<AuthResult> {
     if (!this.google.enabled) throw Errors.googleDisabled();
     const identity = await this.google.verify(input.idToken);
     if (!identity || !identity.emailVerified) throw Errors.invalidGoogleToken();
@@ -158,6 +164,7 @@ export class AuthService {
     if (!(await this.config.get('signups.enabled'))) throw Errors.signupsClosed();
     const user = await this.prisma.user.create({
       data: {
+        ...(input.locale ? { locale: input.locale } : {}),
         email: identity.email,
         emailVerifiedAt: new Date(),
         displayName: (identity.name ?? identity.email.split('@')[0] ?? 'Limy user').slice(0, 50),
@@ -201,7 +208,12 @@ export class AuthService {
     if (!user || user.status !== 'ACTIVE') return;
     const token = await this.createToken(user.id, 'PASSWORD_RESET', RESET_TTL_MS);
     await this.mail.send(
-      resetPasswordMail(user.email, user.displayName, this.link('/reset-password', token)),
+      resetPasswordMail(
+        user.email,
+        user.displayName,
+        this.link('/reset-password', token),
+        mailLang(user.locale),
+      ),
     );
   }
 
@@ -277,7 +289,12 @@ export class AuthService {
   private async sendVerification(user: User): Promise<void> {
     const token = await this.createToken(user.id, 'EMAIL_VERIFY', VERIFY_TTL_MS);
     await this.mail.send(
-      verifyEmailMail(user.email, user.displayName, this.link('/verify-email', token)),
+      verifyEmailMail(
+        user.email,
+        user.displayName,
+        this.link('/verify-email', token),
+        mailLang(user.locale),
+      ),
     );
   }
 

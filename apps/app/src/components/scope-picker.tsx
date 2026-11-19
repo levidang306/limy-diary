@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Switch, View } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary, type TimelineBucket } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { formatDay, fromDay, today } from '@/lib/dates';
-import { KIND_TITLES, type BookKind, type BookPeriod } from '@/lib/memory-book';
+import { kindTitle, type BookKind, type BookPeriod } from '@/lib/memory-book';
 import { radii, spacing, useTheme } from '@/theme';
 
 import { Calendar } from './calendar';
@@ -13,11 +13,7 @@ import { Card } from './card';
 import { Segmented } from './segmented';
 import { Text } from './text';
 
-const KIND_INFO: Record<BookKind, { emoji: string; body: string }> = {
-  ALL: { emoji: '💞', body: 'Your own diary and your shared memories, together.' },
-  SHARED: { emoji: '💌', body: 'Only the memories you share with each other.' },
-  PERSONAL: { emoji: '🔒', body: 'Just your personal diary.' },
-};
+const KIND_EMOJI: Record<BookKind, string> = { ALL: '💞', SHARED: '💌', PERSONAL: '🔒' };
 
 /**
  * "What goes in" + "Period" for keepsakes (PDF books, memory films): state, the size estimate
@@ -25,10 +21,9 @@ const KIND_INFO: Record<BookKind, { emoji: string; body: string }> = {
  */
 export function useScope(opts: { countPhotos: boolean; invite: string }) {
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   const diary = useDiary();
-  const locale = user?.locale ?? 'en';
   const paired = couple.status === 'active' && !!couple.partner;
   const kinds: BookKind[] = paired ? ['ALL', 'SHARED', 'PERSONAL'] : ['PERSONAL'];
 
@@ -97,15 +92,15 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
 
   const sections = (
     <>
-      <Section label="WHAT GOES IN">
+      <Section label={t('memories.scope.whatGoesIn')}>
         {kinds.map((k) => (
           <Choice
             key={k}
             selected={kind === k}
             onPress={() => setKind(k)}
-            emoji={KIND_INFO[k].emoji}
-            title={KIND_TITLES[k]}
-            body={KIND_INFO[k].body}
+            emoji={KIND_EMOJI[k]}
+            title={kindTitle(k, locale)}
+            body={t(`memories.kinds.${k}.body` as const)}
           />
         ))}
         {!paired ? (
@@ -115,13 +110,13 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
         ) : null}
       </Section>
 
-      <Section label="PERIOD">
+      <Section label={t('memories.scope.period')}>
         <Segmented
           options={[
-            { value: 'all', label: 'All time' },
-            { value: 'year', label: 'A year' },
-            { value: 'month', label: 'A month' },
-            { value: 'range', label: 'Dates' },
+            { value: 'all', label: t('memories.scope.periods.all') },
+            { value: 'year', label: t('memories.scope.periods.year') },
+            { value: 'month', label: t('memories.scope.periods.month') },
+            { value: 'range', label: t('memories.scope.periods.range') },
           ]}
           value={periodType}
           onChange={(v) => {
@@ -134,7 +129,7 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
             items={years.map((y) => ({ value: y, label: y }))}
             value={selectedYear}
             onChange={setYear}
-            empty={months ? 'No memories yet.' : 'Loading…'}
+            empty={months ? t('memories.scope.noMemories') : t('common.status.loading')}
           />
         ) : null}
         {periodType === 'month' ? (
@@ -147,7 +142,7 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
             }))}
             value={selectedMonth}
             onChange={setMonth}
-            empty={months ? 'No memories yet.' : 'Loading…'}
+            empty={months ? t('memories.scope.noMemories') : t('common.status.loading')}
           />
         ) : null}
         {periodType === 'range' ? (
@@ -158,7 +153,16 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
                   key={side}
                   onPress={() => setPicking((p) => (p === side ? null : side))}
                   accessibilityRole="button"
-                  accessibilityLabel={`${side === 'from' ? 'From' : 'To'} ${range[side]}`}
+                  accessibilityLabel={t(
+                    side === 'from' ? 'memories.scope.fromA11y' : 'memories.scope.toA11y',
+                    {
+                      date: formatDay(range[side], locale, {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      }),
+                    },
+                  )}
                   style={[
                     styles.dateBox,
                     {
@@ -168,7 +172,7 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
                   ]}
                 >
                   <Text variant="label" color="textMuted">
-                    {side === 'from' ? 'FROM' : 'TO'}
+                    {t(side === 'from' ? 'memories.scope.from' : 'memories.scope.to')}
                   </Text>
                   <Text variant="bodyStrong">
                     {formatDay(range[side], locale, {
@@ -206,16 +210,16 @@ export function useScope(opts: { countPhotos: boolean; invite: string }) {
             ) : null}
             {range.from > range.to ? (
               <Text variant="caption" color="danger">
-                The start date is after the end date.
+                {t('memories.scope.badRange')}
               </Text>
             ) : null}
           </>
         ) : null}
         {estimate ? (
           <Text variant="caption" color="textMuted">
-            {estimate.entries} {estimate.entries === 1 ? 'memory' : 'memories'}
+            {t('common.count.memories', { count: estimate.entries })}
             {opts.countPhotos && estimate.photos
-              ? ` · ${estimate.photos} ${estimate.photos === 1 ? 'photo' : 'photos'}`
+              ? ` · ${t('common.count.photos', { count: estimate.photos })}`
               : ''}
           </Text>
         ) : null}

@@ -13,24 +13,16 @@ import { Choice, Section } from '@/components/scope-picker';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { useCouple } from '@/couple/couple-store';
+import { useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 
-const REASONS: { value: ReportReason; emoji: string; title: string; body: string }[] = [
-  {
-    value: 'BUG',
-    emoji: '🐞',
-    title: 'Something isn’t working',
-    body: 'A bug, a crash, something slow',
-  },
-  { value: 'ACCOUNT', emoji: '🔑', title: 'My account', body: 'Signing in, email, my diary lock' },
-  { value: 'PRIVACY', emoji: '🔒', title: 'Privacy', body: 'A question or worry about my data' },
-  {
-    value: 'SAFETY',
-    emoji: '🫶',
-    title: 'I don’t feel safe',
-    body: 'Something about my relationship',
-  },
-  { value: 'OTHER', emoji: '💬', title: 'Something else', body: 'Ideas and anything else' },
+/** Titles and bodies live under `settings.report.reason.<value>`. */
+const REASONS: { value: ReportReason; emoji: string }[] = [
+  { value: 'BUG', emoji: '🐞' },
+  { value: 'ACCOUNT', emoji: '🔑' },
+  { value: 'PRIVACY', emoji: '🔒' },
+  { value: 'SAFETY', emoji: '🫶' },
+  { value: 'OTHER', emoji: '💬' },
 ];
 
 /**
@@ -38,6 +30,7 @@ const REASONS: { value: ReportReason; emoji: string; title: string; body: string
  * Limy team, and the screen says so: nothing from the diary is attached.
  */
 export default function ReportScreen() {
+  const { t } = useI18n();
   const couple = useCouple();
   const paired = couple.status === 'active' && !!couple.partner;
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -59,7 +52,7 @@ export default function ReportScreen() {
       });
       setSent(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e.message : t('common.genericError'));
     } finally {
       setBusy(false);
     }
@@ -67,23 +60,23 @@ export default function ReportScreen() {
 
   if (sent)
     return (
-      <Screen title="Thank you" subtitle="Your message reached the Limy team.">
+      <Screen
+        title={t('settings.report.thanksTitle')}
+        subtitle={t('settings.report.thanksSubtitle')}
+      >
         <Notice tone="success">
           {reason === 'SAFETY'
-            ? 'We’ll look at it as soon as we can. If you are in danger right now, please contact your local emergency number.'
-            : 'We read every message. If we need more details, we’ll email you.'}
+            ? t('settings.report.thanksSafety')
+            : t('settings.report.thanksDefault')}
         </Notice>
-        <Button label="Done" onPress={() => router.back()} />
+        <Button label={t('common.actions.done')} onPress={() => router.back()} />
       </Screen>
     );
 
   return (
-    <Screen title="Report a problem" subtitle="Tell the Limy team what’s going on">
-      <Notice>
-        What you write here is sent to the Limy team as plain text so we can read it. Nothing from
-        your diary is included — please don’t paste anything you want to keep private.
-      </Notice>
-      <Section label="WHAT IS IT ABOUT?">
+    <Screen title={t('settings.report.title')} subtitle={t('settings.report.subtitle')}>
+      <Notice>{t('settings.report.notice')}</Notice>
+      <Section label={t('settings.report.whatAbout')}>
         {REASONS.map((r) => (
           <Choice
             key={r.value}
@@ -93,41 +86,45 @@ export default function ReportScreen() {
               if (r.value === 'SAFETY' && paired) setAboutPartner(true);
             }}
             emoji={r.emoji}
-            title={r.title}
-            body={r.body}
+            title={t(`settings.report.reason.${r.value}.title`)}
+            body={t(`settings.report.reason.${r.value}.body`)}
           />
         ))}
       </Section>
       {paired && (reason === 'SAFETY' || reason === 'OTHER') ? (
-        <Section label="WHO IS IT ABOUT?">
+        <Section label={t('settings.report.whoAbout')}>
           <Choice
             selected={aboutPartner}
             onPress={() => setAboutPartner(true)}
             emoji="💞"
-            title={`About ${couple.partner?.displayName ?? 'my partner'}`}
-            body="The team can see which account it’s about. Your partner isn’t told."
+            title={
+              couple.partner
+                ? t('settings.report.aboutPartner', { name: couple.partner.displayName })
+                : t('settings.report.aboutMyPartner')
+            }
+            body={t('settings.report.aboutPartnerBody')}
           />
           <Choice
             selected={!aboutPartner}
             onPress={() => setAboutPartner(false)}
             emoji="📱"
-            title="About the app"
-            body="Not about a person"
+            title={t('settings.report.aboutApp')}
+            body={t('settings.report.aboutAppBody')}
           />
         </Section>
       ) : null}
       <TextField
-        label="Tell us more"
+        label={t('settings.report.detailsLabel')}
         value={details}
         onChangeText={setDetails}
-        placeholder="What happened? What did you expect?"
+        placeholder={t('settings.report.detailsPlaceholder')}
         multiline
         maxLength={REPORT_DETAILS_MAX}
         style={{ minHeight: 120, textAlignVertical: 'top' }}
       />
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button
-        label="Send to the Limy team"
+        label={t('settings.report.send')}
         onPress={send}
         loading={busy}
         disabled={!reason || !details.trim()}

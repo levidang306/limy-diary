@@ -27,11 +27,17 @@ export const passwordSchema = z
 
 export const displayNameSchema = z.string().trim().min(1, 'Please enter a name').max(50);
 
+/** App languages (emails and notifications follow the account's language). */
+export const localeSchema = z.enum(['en', 'vi']);
+export type AppLocale = z.infer<typeof localeSchema>;
+
 export const signupRequestSchema = z.strictObject({
   email: emailSchema,
   password: passwordSchema,
   displayName: displayNameSchema,
   device: deviceSchema,
+  /** The language the app was in when signing up. */
+  locale: localeSchema.optional(),
 });
 export type SignupRequest = z.input<typeof signupRequestSchema>;
 
@@ -46,6 +52,8 @@ export type LoginRequest = z.input<typeof loginRequestSchema>;
 export const googleLoginRequestSchema = z.strictObject({
   idToken: z.string().min(20).max(4096),
   device: deviceSchema,
+  /** Used only when Google sign-in creates a new account. */
+  locale: localeSchema.optional(),
 });
 export type GoogleLoginRequest = z.input<typeof googleLoginRequestSchema>;
 
@@ -76,7 +84,7 @@ export type ChangePasswordRequest = z.input<typeof changePasswordRequestSchema>;
 export const updateMeRequestSchema = z
   .strictObject({
     displayName: displayNameSchema.optional(),
-    locale: z.enum(['en', 'vi']).optional(),
+    locale: localeSchema.optional(),
     timezone: z.string().min(1).max(64).optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');

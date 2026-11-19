@@ -6,11 +6,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { EncryptedImage } from '@/components/photo-thumb';
 import { Text } from '@/components/text';
 import { useDiary } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { spacing } from '@/theme';
 
 /** Full-screen photo viewer: decrypts the full-size image on the device. */
 export default function PhotoViewer() {
   const { entryId, i } = useLocalSearchParams<{ entryId: string; i?: string }>();
+  const { t } = useI18n();
   const diary = useDiary();
   const entry = diary.get(entryId);
   const [index, setIndex] = useState(Math.max(0, Number(i ?? 0) || 0));
@@ -21,7 +23,7 @@ export default function PhotoViewer() {
     return (
       <SafeAreaView style={styles.root}>
         <Pressable onPress={close} accessibilityRole="button" style={styles.close}>
-          <Text style={styles.light}>Close</Text>
+          <Text style={styles.light}>{t('common.actions.close')}</Text>
         </Pressable>
       </SafeAreaView>
     );
@@ -37,7 +39,7 @@ export default function PhotoViewer() {
         </Text>
         <Pressable onPress={close} accessibilityRole="button" hitSlop={12}>
           <Text variant="bodyStrong" style={styles.light}>
-            Close
+            {t('common.actions.close')}
           </Text>
         </Pressable>
       </View>
@@ -59,7 +61,7 @@ export default function PhotoViewer() {
           disabled={index === 0}
           onPress={() => setIndex(index - 1)}
           accessibilityRole="button"
-          accessibilityLabel="Previous photo"
+          accessibilityLabel={t('diary.photos.previous')}
           hitSlop={12}
         >
           <Text variant="title" style={[styles.light, index === 0 && { opacity: 0.3 }]}>
@@ -70,7 +72,7 @@ export default function PhotoViewer() {
           disabled={index >= entry.media.length - 1}
           onPress={() => setIndex(index + 1)}
           accessibilityRole="button"
-          accessibilityLabel="Next photo"
+          accessibilityLabel={t('diary.photos.next')}
           hitSlop={12}
         >
           <Text

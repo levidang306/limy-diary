@@ -10,6 +10,7 @@ import { Button } from '@/components/button';
 import { Notice } from '@/components/notice';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
+import { translate, useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { radii, spacing, useTheme } from '@/theme';
 
@@ -17,20 +18,23 @@ type Mode = 'passphrase' | 'recovery' | 'reset';
 
 function errorMessage(e: unknown, mode: Mode): string {
   if (e instanceof LimyCryptoError) {
-    return mode === 'recovery'
-      ? e.code === 'INVALID_RECOVERY_CODE'
-        ? e.message.replace(/^recovery code/, 'The recovery code')
-        : 'That recovery code doesn’t unlock this diary.'
-      : 'That passphrase doesn’t unlock this diary.';
+    if (mode !== 'recovery') return translate('auth.unlock.wrongPassphrase');
+    if (e.code !== 'INVALID_RECOVERY_CODE') return translate('auth.unlock.wrongRecoveryCode');
+    // Malformed code: wrong length, or characters that can't be in a recovery code.
+    return translate(/26/.test(e.message) ? 'auth.unlock.codeLength' : 'auth.unlock.codeInvalid');
   }
   if (e instanceof ApiError) return e.message;
-  return 'Something went wrong. Please try again.';
+  return translate('common.genericError');
 }
+
+/** Compare the typed confirmation phrase loosely: case, spacing and Unicode form (Vietnamese marks). */
+const normalize = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleUpperCase();
 
 /** New device / browser: the diary exists but its key isn't stored here yet (ENCRYPTION.md §6.2). */
 export default function Unlock() {
   const { c } = useTheme();
   const { user, signOut } = useAuth();
+  const { t } = useI18n();
   const { unlockWithPassphrase, unlockWithRecoveryCode, resetDiary } = useKeys();
   const [mode, setMode] = useState<Mode>('passphrase');
   const [value, setValue] = useState('');
@@ -38,6 +42,7 @@ export default function Unlock() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetText, setResetText] = useState('');
+  const resetPhrase = t('auth.unlock.resetPhrase');
 
   async function unlock() {
     setBusy(true);
@@ -64,7 +69,7 @@ export default function Unlock() {
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === 'REAUTH_REQUIRED'
-          ? 'For your safety, sign out and sign in again, then come back here within 10 minutes.'
+          ? t('auth.unlock.reauth')
           : errorMessage(e, 'reset'),
       );
       setBusy(false);
@@ -79,43 +84,43 @@ export default function Unlock() {
 
   if (mode === 'reset') {
     return (
-      <AuthScreen
-        title="Start a new diary?"
-        subtitle="Only if you’ve lost both your passphrase and your recovery code."
-      >
-        <Notice tone="error">
-          Your encrypted diary entries and photos can’t be recovered without them — by anyone,
-          including Limy. Starting over creates new keys; everything written with the old ones is
-          lost.
-        </Notice>
+      <AuthScreen title={t('auth.unlock.resetTitle')} subtitle={t('auth.unlock.resetSubtitle')}>
+        <Notice tone="error">{t('auth.unlock.resetWarning')}</Notice>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <TextField
-          label="Type RESET MY DIARY to confirm"
+          label={t('auth.unlock.resetLabel', { phrase: resetPhrase })}
           value={resetText}
           onChangeText={setResetText}
           autoCapitalize="characters"
           autoCorrect={false}
         />
         <Button
-          label="Start over"
+          label={t('auth.unlock.resetSubmit')}
           onPress={reset}
           loading={busy}
-          disabled={resetText.trim() !== 'RESET MY DIARY'}
+          disabled={normalize(resetText) !== normalize(resetPhrase)}
         />
-        <Button label="Go back" variant="secondary" onPress={() => switchTo('passphrase')} />
+        <Button
+          label={t('auth.unlock.goBack')}
+          variant="secondary"
+          onPress={() => switchTo('passphrase')}
+        />
       </AuthScreen>
     );
   }
 
   return (
     <AuthScreen
-      title="Unlock your diary"
-      subtitle={`Signed in as ${user?.email ?? ''}. Enter your diary passphrase to read it on this ${Platform.OS === 'web' ? 'browser' : 'device'}.`}
+      title={t('auth.unlock.title')}
+      subtitle={t(
+        Platform.OS === 'web' ? 'auth.unlock.subtitleBrowser' : 'auth.unlock.subtitleDevice',
+        { email: user?.email ?? '' },
+      )}
     >
       {error ? <Notice tone="error">{error}</Notice> : null}
       {mode === 'passphrase' ? (
         <TextField
-          label="Diary passphrase"
+          label={t('auth.fields.diaryPassphrase')}
           value={value}
           onChangeText={setValue}
           secure
@@ -124,7 +129,7 @@ export default function Unlock() {
         />
       ) : (
         <TextField
-          label="Recovery code"
+          label={t('auth.fields.recoveryCode')}
           value={value}
           onChangeText={setValue}
           autoCapitalize="characters"
@@ -148,31 +153,31 @@ export default function Unlock() {
           >
             {remember ? <Text style={{ color: c.textInverse, lineHeight: 16 }}>✓</Text> : null}
           </View>
-          <Text style={{ flex: 1 }}>Remember on this browser (untick on shared computers)</Text>
+          <Text style={{ flex: 1 }}>{t('auth.unlock.remember')}</Text>
         </Pressable>
       ) : null}
-      <Button label="Unlock" onPress={unlock} loading={busy} disabled={!value} />
+      <Button label={t('auth.unlock.submit')} onPress={unlock} loading={busy} disabled={!value} />
       {mode === 'passphrase' ? (
         <Button
-          label="Use my recovery code instead"
+          label={t('auth.unlock.useRecoveryCode')}
           variant="secondary"
           onPress={() => switchTo('recovery')}
         />
       ) : (
         <Button
-          label="Use my passphrase instead"
+          label={t('auth.unlock.usePassphrase')}
           variant="secondary"
           onPress={() => switchTo('passphrase')}
         />
       )}
       <Pressable onPress={() => switchTo('reset')} accessibilityRole="button">
         <Text variant="caption" color="textMuted" center>
-          Lost both? Start a new diary
+          {t('auth.unlock.lostBoth')}
         </Text>
       </Pressable>
       <Pressable onPress={signOut} accessibilityRole="button">
         <Text variant="caption" color="primary" center>
-          Sign out
+          {t('auth.unlock.signOut')}
         </Text>
       </Pressable>
     </AuthScreen>

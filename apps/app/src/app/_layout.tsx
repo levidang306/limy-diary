@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { KeysProvider, useKeys } from '@/auth/keys-context';
+import { I18nSync } from '@/i18n';
 import { CoupleProvider } from '@/couple/couple-store';
 import { DiaryProvider } from '@/diary/diary-store';
 import { capturePendingInviteFromUrl } from '@/lib/pending-invite';
@@ -23,14 +24,16 @@ capturePendingInviteFromUrl();
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <KeysProvider>
-        {/* The diary needs the couple key to open shared entries. */}
-        <CoupleProvider>
-          <DiaryProvider>
-            <RootNavigator />
-          </DiaryProvider>
-        </CoupleProvider>
-      </KeysProvider>
+      <I18nSync>
+        <KeysProvider>
+          {/* The diary needs the couple key to open shared entries. */}
+          <CoupleProvider>
+            <DiaryProvider>
+              <RootNavigator />
+            </DiaryProvider>
+          </CoupleProvider>
+        </KeysProvider>
+      </I18nSync>
     </AuthProvider>
   );
 }
@@ -66,6 +69,15 @@ function RootNavigator() {
   };
   const signedIn = status === 'signedIn';
   const unlocked = signedIn && keys === 'unlocked';
+  // Where a screen that isn't available right now sends you. Explicit, so the router never falls
+  // back to an always-available page (e.g. the terms) after signing in or out.
+  const home = !signedIn
+    ? '/sign-in'
+    : keys === 'needsSetup'
+      ? '/diary-setup'
+      : keys === 'locked'
+        ? '/unlock'
+        : '/';
 
   return (
     <ThemeProvider value={navTheme}>
@@ -74,20 +86,20 @@ function RootNavigator() {
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.background } }}
       >
         {/* Signed out. Protected routes redirect here (sign-in). */}
-        <Stack.Protected guard={!signedIn}>
+        <Stack.Protected guard={!signedIn} redirectTo={home}>
           <Stack.Screen name="sign-in" />
           <Stack.Screen name="sign-up" />
           <Stack.Screen name="forgot-password" />
         </Stack.Protected>
         {/* Signed in, but the diary key isn't on this device yet (ENCRYPTION.md §6.1–6.2). */}
-        <Stack.Protected guard={signedIn && keys === 'needsSetup'}>
+        <Stack.Protected guard={signedIn && keys === 'needsSetup'} redirectTo={home}>
           <Stack.Screen name="diary-setup" />
         </Stack.Protected>
-        <Stack.Protected guard={signedIn && keys === 'locked'}>
+        <Stack.Protected guard={signedIn && keys === 'locked'} redirectTo={home}>
           <Stack.Screen name="unlock" />
         </Stack.Protected>
         {/* Signed in and unlocked: the app. */}
-        <Stack.Protected guard={unlocked}>
+        <Stack.Protected guard={unlocked} redirectTo={home}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="join" />
           <Stack.Screen
@@ -95,7 +107,7 @@ function RootNavigator() {
             options={{ presentation: 'modal', headerShown: true, title: 'Crypto lab' }}
           />
         </Stack.Protected>
-        {/* Email links work in either state. */}
+        {/* Email links and the legal pages work in any state. */}
         <Stack.Screen name="reset-password" />
         <Stack.Screen name="verify-email" />
         <Stack.Screen name="privacy" />

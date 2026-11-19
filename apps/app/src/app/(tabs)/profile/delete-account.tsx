@@ -10,14 +10,17 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
 import { useCouple } from '@/couple/couple-store';
+import { useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 import { spacing } from '@/theme';
 
+/** Kept in English in every language, like the couple space's LEAVE: easy to type anywhere. */
 const CONFIRM_WORD = 'DELETE';
 
 /** Settings → Delete account (GDPR erasure). Immediate and permanent; the password is the re-auth. */
 export default function DeleteAccountScreen() {
   const { user, signOut } = useAuth();
+  const { t } = useI18n();
   const couple = useCouple();
   const partner = couple.status === 'active' ? couple.partner : null;
   const [password, setPassword] = useState('');
@@ -40,42 +43,45 @@ export default function DeleteAccountScreen() {
       setBusy(false);
       setError(
         e instanceof ApiError && e.code === 'INVALID_CREDENTIALS'
-          ? 'That password isn’t right.'
+          ? t('settings.deleteAccount.wrongPassword')
           : e instanceof ApiError && e.code === 'REAUTH_REQUIRED'
-            ? 'For your safety, sign out and sign in again, then come back here within 10 minutes.'
+            ? t('settings.deleteAccount.reauth')
             : e instanceof ApiError
               ? e.message
-              : 'Something went wrong. Please try again.',
+              : t('common.genericError'),
       );
     }
   }
 
   return (
-    <Screen title="Delete account" subtitle="This can’t be undone">
+    <Screen
+      title={t('settings.deleteAccount.title')}
+      subtitle={t('settings.deleteAccount.subtitle')}
+    >
       <Card>
-        <Text variant="bodyStrong">Deleting your account removes, right away:</Text>
+        <Text variant="bodyStrong">{t('settings.deleteAccount.removes')}</Text>
         <View style={{ gap: spacing.xs }}>
-          <Text>• your personal diary, drafts and photos</Text>
+          <Text>{t('settings.deleteAccount.itemDiary')}</Text>
           <Text>
-            • the memories you shared{partner ? ` with ${partner.displayName}` : ''}, and your notes
-            and reactions
+            {partner
+              ? t('settings.deleteAccount.itemSharedWith', { name: partner.displayName })
+              : t('settings.deleteAccount.itemShared')}
           </Text>
-          <Text>• your account, devices and diary keys</Text>
+          <Text>{t('settings.deleteAccount.itemAccount')}</Text>
         </View>
         {partner ? (
           <Text color="textMuted">
-            {partner.displayName} keeps the memories they wrote. You’ll leave your couple space, and
-            their app will renew your shared key.
+            {t('settings.deleteAccount.partnerKeeps', { name: partner.displayName })}
           </Text>
         ) : null}
-        <Text color="textMuted">Limy can’t bring any of it back afterwards.</Text>
+        <Text color="textMuted">{t('settings.deleteAccount.noWayBack')}</Text>
       </Card>
       <Pressable onPress={() => router.push('/profile/export')} accessibilityRole="link">
-        <Text color="primary">Make a memory book of your diary first →</Text>
+        <Text color="primary">{t('settings.deleteAccount.exportFirst')}</Text>
       </Pressable>
       {user.hasPassword ? (
         <TextField
-          label="Your password"
+          label={t('settings.deleteAccount.password')}
           value={password}
           onChangeText={setPassword}
           secure
@@ -84,7 +90,7 @@ export default function DeleteAccountScreen() {
         />
       ) : null}
       <TextField
-        label={`Type ${CONFIRM_WORD} to confirm`}
+        label={t('settings.typeToConfirm', { word: CONFIRM_WORD })}
         value={typed}
         onChangeText={setTyped}
         autoCapitalize="characters"
@@ -92,13 +98,17 @@ export default function DeleteAccountScreen() {
       />
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button
-        label="Delete my account forever"
+        label={t('settings.deleteAccount.button')}
         variant="danger"
         onPress={remove}
         disabled={!ready}
         loading={busy}
       />
-      <Button label="Keep my account" variant="secondary" onPress={() => router.back()} />
+      <Button
+        label={t('settings.deleteAccount.keep')}
+        variant="secondary"
+        onPress={() => router.back()}
+      />
     </Screen>
   );
 }

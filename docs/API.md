@@ -17,20 +17,20 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 
 ## Auth (implemented in M1)
 
-| Method | Path                        | Body / Notes                                                                                                                       |
-| ------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| POST   | `/auth/signup`              | `{email, password, displayName, device}` → 201 `AuthResponse`; sends verification email; 409 `EMAIL_TAKEN`; 5/10 min/IP            |
-| POST   | `/auth/login`               | `{email, password, device}` → `AuthResponse`; same 401 for unknown email and wrong password; 10/min/IP + 5 failures/15 min/account |
-| POST   | `/auth/google`              | `{idToken, device}` → login, link or signup (see SECURITY.md §2); 404 when `GOOGLE_CLIENT_IDS` is empty                            |
-| POST   | `/auth/refresh`             | `{refreshToken?}` or cookie → rotates the token; replaying an old token after 30 s revokes the session                             |
-| POST   | `/auth/logout`              | `{refreshToken?}` or cookie → 204; public so it works with an expired access token                                                 |
-| POST   | `/auth/verify-email`        | `{token}` → 204; single use                                                                                                        |
-| POST   | `/auth/resend-verification` | auth → 202; 3/hour                                                                                                                 |
-| POST   | `/auth/password/forgot`     | `{email}` → always 202 (no account enumeration)                                                                                    |
-| POST   | `/auth/password/reset`      | `{token, newPassword}` → 204; verifies the email and revokes every session                                                         |
-| POST   | `/auth/password/change`     | auth, `{currentPassword, newPassword}` → 204; revokes every _other_ session                                                        |
-| GET    | `/auth/sessions`            | auth → `{items: [{id, platform, deviceName, createdAt, lastUsedAt, current}]}`                                                     |
-| DELETE | `/auth/sessions/:id`        | auth → 204; 404 for sessions that aren't yours                                                                                     |
+| Method | Path                        | Body / Notes                                                                                                                                    |
+| ------ | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST   | `/auth/signup`              | `{email, password, displayName, device, locale?: en\|vi}` → 201 `AuthResponse`; sends verification email; 409 `EMAIL_TAKEN`; 5/10 min/IP        |
+| POST   | `/auth/login`               | `{email, password, device}` → `AuthResponse`; same 401 for unknown email and wrong password; 10/min/IP + 5 failures/15 min/account              |
+| POST   | `/auth/google`              | `{idToken, device, locale?}` → login, link or signup (locale used for new accounts) (see SECURITY.md §2); 404 when `GOOGLE_CLIENT_IDS` is empty |
+| POST   | `/auth/refresh`             | `{refreshToken?}` or cookie → rotates the token; replaying an old token after 30 s revokes the session                                          |
+| POST   | `/auth/logout`              | `{refreshToken?}` or cookie → 204; public so it works with an expired access token                                                              |
+| POST   | `/auth/verify-email`        | `{token}` → 204; single use                                                                                                                     |
+| POST   | `/auth/resend-verification` | auth → 202; 3/hour                                                                                                                              |
+| POST   | `/auth/password/forgot`     | `{email}` → always 202 (no account enumeration)                                                                                                 |
+| POST   | `/auth/password/reset`      | `{token, newPassword}` → 204; verifies the email and revokes every session                                                                      |
+| POST   | `/auth/password/change`     | auth, `{currentPassword, newPassword}` → 204; revokes every _other_ session                                                                     |
+| GET    | `/auth/sessions`            | auth → `{items: [{id, platform, deviceName, createdAt, lastUsedAt, current}]}`                                                                  |
+| DELETE | `/auth/sessions/:id`        | auth → 204; 404 for sessions that aren't yours                                                                                                  |
 
 `AuthResponse` = `{accessToken, expiresIn, refreshToken? (native only), user}`. New passwords found in known breaches return 422 `PASSWORD_BREACHED`.
 

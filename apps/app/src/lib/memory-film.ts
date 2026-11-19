@@ -1,3 +1,5 @@
+import { translate } from '@/i18n/runtime';
+
 import type { FilmContext, FilmRequest, FilmStage, MadeFilm } from './memory-film-types';
 
 /**
@@ -14,5 +16,5 @@ export async function makeFilm(
   _onStage: (s: FilmStage) => void,
   _signal: { readonly aborted: boolean },
 ): Promise<MadeFilm | null> {
-  throw new Error('Memory films are only available on the web for now.');
+  throw new Error(translate('memories.film.webOnlyError'));
 }

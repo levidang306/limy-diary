@@ -5,9 +5,11 @@ import { Button } from '@/components/button';
 import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 
 export default function ChangePassword() {
+  const { t } = useI18n();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [error, setError] = useState<ApiError | string | null>(null);
@@ -16,7 +18,7 @@ export default function ChangePassword() {
 
   async function submit() {
     if (next.length < PASSWORD_MIN)
-      return setError(`New password must be at least ${PASSWORD_MIN} characters.`);
+      return setError(t('settings.password.tooShort', { min: PASSWORD_MIN }));
     setBusy(true);
     setError(null);
     try {
@@ -27,7 +29,7 @@ export default function ChangePassword() {
       setCurrent('');
       setNext('');
     } catch (e) {
-      setError(e instanceof ApiError ? e : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e : t('common.genericError'));
     } finally {
       setBusy(false);
     }
@@ -35,34 +37,29 @@ export default function ChangePassword() {
 
   const apiError = error instanceof ApiError ? error : null;
   return (
-    <Screen
-      title="Change password"
-      subtitle="Other devices will be signed out. Your diary passphrase doesn’t change."
-    >
-      {done ? (
-        <Notice tone="success">Password changed. Other devices were signed out.</Notice>
-      ) : null}
+    <Screen title={t('settings.password.title')} subtitle={t('settings.password.subtitle')}>
+      {done ? <Notice tone="success">{t('settings.password.done')}</Notice> : null}
       {typeof error === 'string' || (apiError && !apiError.details) ? (
         <Notice tone="error">{typeof error === 'string' ? error : apiError!.message}</Notice>
       ) : null}
       <TextField
-        label="Current password"
+        label={t('settings.password.current')}
         value={current}
         onChangeText={setCurrent}
         secure
         autoComplete="current-password"
       />
       <TextField
-        label="New password"
+        label={t('settings.password.new')}
         value={next}
         onChangeText={setNext}
         secure
         autoComplete="new-password"
         error={apiError?.fieldError('newPassword')}
-        hint={`At least ${PASSWORD_MIN} characters.`}
+        hint={t('settings.password.hint', { min: PASSWORD_MIN })}
       />
       <Button
-        label="Change password"
+        label={t('settings.password.button')}
         onPress={submit}
         loading={busy}
         disabled={!current || !next}

@@ -2,7 +2,6 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
@@ -14,13 +13,14 @@ import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay, monthRange, today } from '@/lib/dates';
 import { spacing } from '@/theme';
 
 /** Shared memories in the couple space — written by either of you, readable by both. */
 export default function OurDiaryScreen() {
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   const diary = useDiary();
   const now = new Date();
@@ -45,14 +45,12 @@ export default function OurDiaryScreen() {
         setMarked(days);
         setError(null);
       },
-      (e) =>
-        !cancelled &&
-        setError(e instanceof ApiError ? e.message : 'Could not load your shared memories.'),
+      (e) => !cancelled && setError(e instanceof ApiError ? e.message : t('diary.our.loadError')),
     );
     return () => {
       cancelled = true;
     };
-  }, [cal.y, cal.m, diary, diary.version, inSpace]);
+  }, [cal.y, cal.m, diary, diary.version, inSpace, t]);
 
   const shown = useMemo(
     () => (entries ?? []).filter((e) => (selected ? e.occurredOn === selected : true)),
@@ -62,15 +60,15 @@ export default function OurDiaryScreen() {
 
   return (
     <Screen
-      title="Our Diary"
+      title={t('common.nav.ourDiary')}
       subtitle={
-        partner ? `Shared between you and ${partner} 💞` : 'Shared between the two of you 💞'
+        partner ? t('diary.our.subtitleWithName', { name: partner }) : t('diary.our.subtitle')
       }
     >
       <Segmented
         options={[
-          { value: 'mine', label: 'Mine' },
-          { value: 'ours', label: 'Ours' },
+          { value: 'mine', label: t('diary.tabs.mine') },
+          { value: 'ours', label: t('diary.tabs.ours') },
         ]}
         value="ours"
         onChange={(v) => {
@@ -80,26 +78,17 @@ export default function OurDiaryScreen() {
         }}
       />
 
-      {couple.status === 'loading' ? <Text color="textMuted">Opening…</Text> : null}
+      {couple.status === 'loading' ? <Text color="textMuted">{t('diary.opening')}</Text> : null}
       {couple.status === 'none' || couple.status === 'error' ? (
-        <EmptyState
-          emoji="💌"
-          title="Just you for now"
-          body="Invite your partner to start a shared diary — memories you share appear here for both of you, with reactions and little notes."
-        >
+        <EmptyState emoji="💌" title={t('diary.our.aloneTitle')} body={t('diary.our.aloneBody')}>
           <Button
-            label="Invite your partner"
+            label={t('diary.our.invite')}
             variant="secondary"
             onPress={() => router.push('/profile/couple')}
           />
         </EmptyState>
       ) : null}
-      {couple.status === 'waitingForKey' ? (
-        <Notice>
-          Your shared memories are locked on this device until your partner shares the couple key
-          with you again. They’ll see a prompt in their app.
-        </Notice>
-      ) : null}
+      {couple.status === 'waitingForKey' ? <Notice>{t('diary.our.waitingForKey')}</Notice> : null}
 
       {inSpace ? (
         <>
@@ -110,7 +99,7 @@ export default function OurDiaryScreen() {
               month={cal.m}
               selected={selected}
               marked={marked}
-              locale={user?.locale}
+              locale={locale}
               onChangeMonth={(y, m) => {
                 setCal({ y, m });
                 setSelected(null);
@@ -122,30 +111,32 @@ export default function OurDiaryScreen() {
           <View style={styles.listHeader}>
             <Text variant="heading">
               {selected
-                ? formatDay(selected, user?.locale, {
+                ? formatDay(selected, locale, {
                     weekday: 'long',
                     day: 'numeric',
                     month: 'long',
                   })
-                : 'This month'}
+                : t('diary.thisMonth')}
             </Text>
             {couple.status === 'active' ? (
               <Button
-                label="Share a memory"
+                label={t('diary.our.shareMemory')}
                 onPress={() => router.push(`/diary/write?scope=shared&date=${selected ?? today()}`)}
               />
             ) : null}
           </View>
 
-          {entries === null && !error ? <Text color="textMuted">Loading…</Text> : null}
+          {entries === null && !error ? (
+            <Text color="textMuted">{t('common.status.loading')}</Text>
+          ) : null}
           {entries !== null && shown.length === 0 ? (
             <EmptyState
               emoji={selected ? '🌙' : '💞'}
-              title={selected ? 'Nothing shared that day' : 'No shared memories yet'}
+              title={selected ? t('diary.our.emptyDayTitle') : t('diary.our.emptyTitle')}
               body={
                 partner
-                  ? `Write one together, or share an entry from your own diary with ${partner}.`
-                  : 'Once your partner joins, memories you share appear here for both of you.'
+                  ? t('diary.our.emptyBodyWithName', { name: partner })
+                  : t('diary.our.emptyBody')
               }
             />
           ) : null}

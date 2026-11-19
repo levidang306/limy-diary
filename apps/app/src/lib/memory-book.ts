@@ -7,6 +7,7 @@ import {
   buildMemoryBook,
   type BookEntry,
   type BookFonts,
+  type BookLabels,
   type BookProgress,
   type LoadedPhoto,
   type TemplateId,
@@ -16,6 +17,8 @@ import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
 import type { DiaryEntry, ListScope } from '@/diary/diary-store';
+import type { Locale } from '@/i18n/core';
+import { translate } from '@/i18n/runtime';
 import { getCrypto } from '@/lib/crypto';
 import { fromDay, today } from '@/lib/dates';
 import { loadPhotoBytes } from '@/lib/photos';
@@ -45,17 +48,45 @@ export interface BookContext {
   me: { id: string; name: string };
   partnerName: string | null;
   startDate?: string;
-  locale: string;
+  /** App language: dates, the default title and every label printed in the keepsake. */
+  locale: Locale;
 }
 
 export type BookStage =
   { stage: 'entries' } | { stage: 'layout'; progress: BookProgress } | { stage: 'saving' };
 
-export const KIND_TITLES: Record<BookKind, string> = {
-  ALL: 'Our Complete Journey',
-  SHARED: 'Our Memories',
-  PERSONAL: 'My Diary',
-};
+/** "Our Complete Journey" / "Our Memories" / "My Diary" in the given language. */
+export function kindTitle(kind: BookKind, locale: Locale): string {
+  return translate(`memories.kinds.${kind}.title` as const, undefined, locale);
+}
+
+/** "{n} days together" for covers and closing cards. */
+export function daysTogetherLabel(n: number, locale: Locale): string {
+  return translate('memories.keepsake.daysTogether', { count: n }, locale);
+}
+
+/** Everything the PDF prints besides your own words, in the app's language. */
+export function bookLabels(locale: Locale): BookLabels {
+  const t = (key: Parameters<typeof translate>[0], params?: Record<string, number>) =>
+    translate(key, params, locale);
+  return {
+    forYou: t('memories.book.labels.forYou'),
+    theEnd: t('memories.book.labels.theEnd'),
+    closing: t('memories.book.labels.closing'),
+    madeWith: t('memories.book.labels.madeWith'),
+    by: t('memories.book.labels.by'),
+    coverFooter: t('memories.book.labels.coverFooter'),
+    feeling: {
+      great: t('memories.book.labels.feeling.great'),
+      good: t('memories.book.labels.feeling.good'),
+      okay: t('memories.book.labels.feeling.okay'),
+      low: t('memories.book.labels.feeling.low'),
+      bad: t('memories.book.labels.feeling.bad'),
+    },
+    memories: (n) => t('common.count.memories', { count: n }),
+    photos: (n) => t('common.count.photos', { count: n }),
+  };
+}
 
 // ---- fonts (the app's own, embedded so Vietnamese prints correctly) ----------------------
 
@@ -207,7 +238,9 @@ export async function collectMemories(
   );
   const byId = new Map(readable.map((e) => [e.id, e]));
   const authorName = (id: string) =>
-    id === ctx.me.id ? ctx.me.name : (ctx.partnerName ?? 'Your partner');
+    id === ctx.me.id
+      ? ctx.me.name
+      : (ctx.partnerName ?? translate('common.people.yourPartner', undefined, ctx.locale));
 
   const entries: BookEntry[] = readable.map((e) => {
     const p = e.payload!;
@@ -271,13 +304,14 @@ export async function makeMemoryBook(
   const result = await buildMemoryBook(
     {
       template: req.template,
-      title: req.title.trim() || KIND_TITLES[req.kind],
+      title: req.title.trim() || kindTitle(req.kind, ctx.locale),
       subtitle: periodLabel(req.period, ctx.locale, entries),
-      coupleLine: days ? `${names} · ${days} days together` : names,
+      coupleLine: days ? `${names} · ${daysTogetherLabel(days, ctx.locale)}` : names,
       ...(req.dedication?.trim() ? { dedication: req.dedication.trim() } : {}),
       entries,
       includePhotos: req.includePhotos,
       locale: ctx.locale,
+      labels: bookLabels(ctx.locale),
     },
     {
       fonts,

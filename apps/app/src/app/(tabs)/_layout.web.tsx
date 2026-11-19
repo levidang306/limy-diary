@@ -4,49 +4,60 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/text';
+import { useI18n, type MessageKey } from '@/i18n';
 import { breakpoints, radii, spacing, useTheme } from '@/theme';
 
-type Item = { href: Href; label: string; icon: string; match: (p: string) => boolean };
+type Item = { href: Href; label: MessageKey; icon: string; match: (p: string) => boolean };
 
 /** Web navigation (PRD §6): Home · My Diary · Our Diary · Memories · Export · Settings. */
 const ITEMS: Item[] = [
-  { href: '/', label: 'Home', icon: 'home', match: (p) => p === '/' },
+  { href: '/', label: 'common.nav.home', icon: 'home', match: (p) => p === '/' },
   {
     href: '/diary',
-    label: 'My Diary',
+    label: 'common.nav.myDiary',
     icon: 'menu_book',
     match: (p) => p.startsWith('/diary') && !p.startsWith('/diary/our'),
   },
   {
     href: '/diary/our',
-    label: 'Our Diary',
+    label: 'common.nav.ourDiary',
     icon: 'favorite',
     match: (p) => p.startsWith('/diary/our'),
   },
   {
     href: '/memories',
-    label: 'Memories',
+    label: 'common.nav.memories',
     icon: 'photo_library',
     match: (p) => p.startsWith('/memories'),
   },
   {
     href: '/profile/export',
-    label: 'Export',
+    label: 'common.nav.export',
     icon: 'auto_stories',
     match: (p) => p.startsWith('/profile/export'),
   },
-  { href: '/profile', label: 'Settings', icon: 'settings', match: (p) => p === '/profile' },
+  {
+    href: '/profile',
+    label: 'common.nav.settings',
+    icon: 'settings',
+    match: (p) => p === '/profile',
+  },
 ];
 
 /** Narrow web (phone browsers) mirrors the mobile tab bar. */
 const MOBILE_ITEMS: Item[] = [
   ITEMS[0]!,
-  { href: '/diary', label: 'Diary', icon: 'menu_book', match: (p) => p.startsWith('/diary') },
-  { href: '/create', label: 'Write', icon: 'add_circle', match: (p) => p === '/create' },
+  {
+    href: '/diary',
+    label: 'common.nav.diary',
+    icon: 'menu_book',
+    match: (p) => p.startsWith('/diary'),
+  },
+  { href: '/create', label: 'common.nav.write', icon: 'add_circle', match: (p) => p === '/create' },
   ITEMS[3]!,
   {
     href: '/profile',
-    label: 'Profile',
+    label: 'common.nav.profile',
     icon: 'account_circle',
     match: (p) => p.startsWith('/profile'),
   },
@@ -55,6 +66,7 @@ const MOBILE_ITEMS: Item[] = [
 export default function WebTabsLayout() {
   const { width } = useWindowDimensions();
   const { c } = useTheme();
+  const { t } = useI18n();
   const pathname = usePathname();
   const wide = width >= breakpoints.tablet;
 
@@ -80,7 +92,7 @@ export default function WebTabsLayout() {
                       tintColor={active ? c.primary : c.textMuted}
                     />
                     <Text variant="label" color={active ? 'primary' : 'textMuted'}>
-                      {item.label}
+                      {t(item.label)}
                     </Text>
                   </View>
                 </Pressable>
@@ -99,21 +111,21 @@ export default function WebTabsLayout() {
         accessibilityRole="navigation"
       >
         <Text variant="title" style={styles.brand}>
-          Limy
+          {t('common.appName')}
         </Text>
         <Text
           variant="caption"
           color="textMuted"
           style={{ marginBottom: spacing.xl, paddingHorizontal: spacing.md }}
         >
-          a little diary for two
+          {t('common.tagline')}
         </Text>
         <Link href="/diary/write" asChild>
           <Pressable accessibilityRole="link" style={styles.writeWrap}>
             <View style={[styles.write, { backgroundColor: c.primary }]}>
               <SymbolView name={{ web: 'edit' } as never} size={18} tintColor={c.textInverse} />
               <Text variant="bodyStrong" style={{ color: c.textInverse }}>
-                Write
+                {t('common.nav.write')}
               </Text>
             </View>
           </Pressable>
@@ -132,6 +144,7 @@ export default function WebTabsLayout() {
 /** `Link asChild` drops Pressable's function styles on web, so layout lives on an inner View. */
 function SidebarItem({ item, active }: { item: Item; active: boolean }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const [hovered, setHovered] = useState(false);
   return (
     <Link href={item.href} asChild>
@@ -157,7 +170,7 @@ function SidebarItem({ item, active }: { item: Item; active: boolean }) {
             tintColor={active ? c.primary : c.textMuted}
           />
           <Text variant={active ? 'bodyStrong' : 'body'} color={active ? 'text' : 'textMuted'}>
-            {item.label}
+            {t(item.label)}
           </Text>
         </View>
       </Pressable>

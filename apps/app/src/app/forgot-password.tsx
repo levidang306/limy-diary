@@ -5,9 +5,11 @@ import { Button } from '@/components/button';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
 import { TextField } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 
 export default function ForgotPassword() {
+  const { t } = useI18n();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,24 +22,21 @@ export default function ForgotPassword() {
       await api.request('POST', '/v1/auth/password/forgot', { body: { email }, auth: false });
       setSent(true);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Something went wrong. Please try again.');
+      setError(e instanceof ApiError ? e.message : t('common.genericError'));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <AuthScreen title="Reset your password" subtitle="We’ll email you a link to choose a new one.">
+    <AuthScreen title={t('auth.forgotPassword.title')} subtitle={t('auth.forgotPassword.subtitle')}>
       {sent ? (
-        <Notice tone="success">
-          If an account exists for that address, a reset link is on its way. It works for 30
-          minutes.
-        </Notice>
+        <Notice tone="success">{t('auth.forgotPassword.sent')}</Notice>
       ) : (
         <>
           {error ? <Notice tone="error">{error}</Notice> : null}
           <TextField
-            label="Email"
+            label={t('auth.fields.email')}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -46,12 +45,17 @@ export default function ForgotPassword() {
             returnKeyType="send"
             onSubmitEditing={submit}
           />
-          <Button label="Send reset link" onPress={submit} loading={busy} disabled={!email} />
+          <Button
+            label={t('auth.forgotPassword.submit')}
+            onPress={submit}
+            loading={busy}
+            disabled={!email}
+          />
         </>
       )}
-      <Notice>Resetting your login password doesn’t change your diary passphrase.</Notice>
+      <Notice>{t('auth.forgotPassword.passphraseNote')}</Notice>
       <LinkText href="/sign-in" replace>
-        Back to sign in
+        {t('auth.forgotPassword.backToSignIn')}
       </LinkText>
     </AuthScreen>
   );

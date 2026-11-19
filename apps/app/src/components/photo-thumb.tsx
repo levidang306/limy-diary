@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View, type ViewStyle } from 'react-native';
 
+import { useI18n } from '@/i18n';
 import { getCrypto } from '@/lib/crypto';
 import { loadPhotoUri } from '@/lib/photos';
 import { radii, useTheme } from '@/theme';
@@ -16,7 +17,7 @@ export function EncryptedImage({
   variant = 'thumb',
   style,
   contentFit = 'cover',
-  accessibilityLabel = 'Photo',
+  accessibilityLabel,
 }: {
   dek: Uint8Array | null;
   media: Pick<EntryMedia, 'id' | 'url' | 'thumbUrl'>;
@@ -26,6 +27,7 @@ export function EncryptedImage({
   accessibilityLabel?: string;
 }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const [uri, setUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -58,7 +60,7 @@ export function EncryptedImage({
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit={contentFit}
-          accessibilityLabel={accessibilityLabel}
+          accessibilityLabel={accessibilityLabel ?? t('diary.photos.label')}
           transition={150}
         />
       ) : failed || !dek ? (

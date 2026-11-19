@@ -1,6 +1,14 @@
 import { canMakeFilms, makeMemoryFilm, type FilmEntry } from '@limy/film';
 
-import { KIND_TITLES, collectMemories, loadBookFonts, periodLabel } from './memory-book';
+import { translate } from '@/i18n/runtime';
+
+import {
+  collectMemories,
+  daysTogetherLabel,
+  kindTitle,
+  loadBookFonts,
+  periodLabel,
+} from './memory-book';
 import type { FilmContext, FilmRequest, FilmStage, MadeFilm } from './memory-film-types';
 
 export function canMakeFilmsHere(): boolean {
@@ -52,7 +60,8 @@ export async function makeFilm(
     };
   }
   const entries: FilmEntry[] = memories.entries;
-  const title = req.title.trim() || KIND_TITLES[req.kind];
+  const title = req.title.trim() || kindTitle(req.kind, ctx.locale);
+  const { locale } = ctx;
   const film = await makeMemoryFilm(
     entries,
     {
@@ -64,7 +73,13 @@ export async function makeFilm(
       style: req.style,
       shape: req.shape,
       music: req.music,
-      locale: ctx.locale,
+      locale,
+      labels: {
+        toBeContinued: translate('memories.film.labels.toBeContinued', undefined, locale),
+        madeWith: translate('memories.film.labels.madeWith', undefined, locale),
+        daysTogether: (n) => daysTogetherLabel(n, locale),
+        memories: (n) => translate('common.count.memories', { count: n }, locale),
+      },
     },
     {
       fonts,

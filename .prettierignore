@@ -4,3 +4,4 @@ dist
 .expo
 apps/api/src/generated
 docs/MARKET_RESEARCH.md
+apps/app/expo-env.d.ts

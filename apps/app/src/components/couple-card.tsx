@@ -7,6 +7,7 @@ import * as Clipboard from 'expo-clipboard';
 
 import { useAuth } from '@/auth/auth-context';
 import { daysTogether, useCouple } from '@/couple/couple-store';
+import { formatNumber, useI18n } from '@/i18n';
 import { api, ApiError } from '@/lib/api';
 import { getCrypto } from '@/lib/crypto';
 import { APP_URL } from '@/lib/config';
@@ -54,6 +55,7 @@ function Avatars({ me, partner }: { me?: string; partner?: string | null }) {
 /** Home's couple header: invite flow while alone, "together for N days" once paired. */
 export function CoupleCard() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const couple = useCouple();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -68,10 +70,10 @@ export function CoupleCard() {
     } catch (e) {
       setError(
         e instanceof ApiError && e.code === 'EMAIL_NOT_VERIFIED'
-          ? 'Confirm your email first (see above), then invite your partner.'
+          ? t('settings.coupleCard.verifyEmailFirst')
           : e instanceof Error
             ? e.message
-            : 'Something went wrong.',
+            : t('common.genericError'),
       );
     } finally {
       setBusy(false);
@@ -80,7 +82,7 @@ export function CoupleCard() {
 
   async function share(code: string) {
     const link = inviteLink(code);
-    const message = `Join me on Limy — our little diary for two 💞\n${link}\n\nOr enter this code in the app: ${code}`;
+    const message = t('settings.coupleCard.shareMessage', { link, code });
     if (Platform.OS === 'web' && typeof navigator !== 'undefined' && !navigator.share) {
       await Clipboard.setStringAsync(link);
       setCopied(true);
@@ -101,14 +103,14 @@ export function CoupleCard() {
       <Card>
         <Avatars me={user?.displayName} />
         <Text variant="heading" center>
-          Invite your person
+          {t('settings.coupleCard.inviteHeading')}
         </Text>
         <Text color="textMuted" center>
-          Share a private link so you can keep memories together. Only the two of you can read them.
+          {t('settings.coupleCard.inviteBody')}
         </Text>
         {error ? <Notice tone="error">{error}</Notice> : null}
         <Button
-          label="Invite my partner"
+          label={t('settings.coupleCard.invitePartner')}
           loading={busy}
           onPress={() =>
             run(async () => {
@@ -116,13 +118,21 @@ export function CoupleCard() {
             })
           }
         />
-        <Button label="I have a code" variant="secondary" onPress={() => router.push('/join')} />
+        <Button
+          label={t('settings.coupleCard.haveCode')}
+          variant="secondary"
+          onPress={() => router.push('/join')}
+        />
       </Card>
     );
   }
 
   if (couple.status === 'waitingForKey') {
-    return <WaitingForKey partnerName={couple.partner?.displayName ?? 'your partner'} />;
+    return (
+      <WaitingForKey
+        partnerName={couple.partner?.displayName ?? t('settings.coupleCard.yourPartner')}
+      />
+    );
   }
   return <ActiveCouple busy={busy} error={error} copied={copied} run={run} share={share} />;
 }
@@ -130,6 +140,7 @@ export function CoupleCard() {
 /** Shown after this person reset their diary: their own safety code, for the partner to compare. */
 function WaitingForKey({ partnerName }: { partnerName: string }) {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [code, setCode] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -146,16 +157,16 @@ function WaitingForKey({ partnerName }: { partnerName: string }) {
     <Card>
       <Avatars me={user?.displayName} partner={partnerName} />
       <Text variant="heading" center>
-        Waiting for {partnerName}
+        {t('settings.coupleCard.waitingHeading', { name: partnerName })}
       </Text>
       <Text color="textMuted" center>
-        You started a new diary, so this device can’t open your shared memories yet. When{' '}
-        {partnerName} opens Limy, they’ll be asked to share your couple key again.
+        {t('settings.coupleCard.waitingBody', { name: partnerName })}
       </Text>
       {code ? (
         <Text variant="caption" color="textMuted" center>
-          Your safety code: <Text variant="bodyStrong">{code}</Text> — {partnerName} should see the
-          same code.
+          {t('settings.coupleCard.safetyCodeBefore')}
+          <Text variant="bodyStrong">{code}</Text>
+          {t('settings.coupleCard.safetyCodeAfter', { name: partnerName })}
         </Text>
       ) : null}
     </Card>
@@ -176,6 +187,7 @@ function ActiveCouple({
   share: (code: string) => Promise<void>;
 }) {
   const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   if (!couple.partner) {
     const code = couple.myInviteCode;
@@ -183,7 +195,7 @@ function ActiveCouple({
       <Card>
         <Avatars me={user?.displayName} />
         <Text variant="heading" center>
-          {code ? 'Send this to your partner' : 'Invite your person'}
+          {code ? t('settings.coupleCard.sendToPartner') : t('settings.coupleCard.inviteHeading')}
         </Text>
         {error ? <Notice tone="error">{error}</Notice> : null}
         {code ? (
@@ -193,19 +205,23 @@ function ActiveCouple({
               center
               selectable
               style={{ letterSpacing: 2 }}
-              accessibilityLabel={`Invite code ${code.split('').join(' ')}`}
+              accessibilityLabel={t('settings.coupleCard.inviteCodeA11y', {
+                code: code.split('').join(' '),
+              })}
             >
               {code}
             </Text>
             <Text variant="caption" color="textMuted" center>
-              Works once, for 7 days. The code itself is the key — only share it with your partner.
+              {t('settings.coupleCard.codeNote')}
             </Text>
             <Button
-              label={copied ? 'Link copied ✓' : 'Share invite link'}
+              label={
+                copied ? t('settings.coupleCard.linkCopied') : t('settings.coupleCard.shareLink')
+              }
               onPress={() => share(code)}
             />
             <Button
-              label="Make a new code"
+              label={t('settings.coupleCard.newCode')}
               variant="secondary"
               loading={busy}
               onPress={() => run(() => couple.createInvite())}
@@ -214,10 +230,10 @@ function ActiveCouple({
         ) : (
           <>
             <Text color="textMuted" center>
-              Create a private invite code to send to your partner.
+              {t('settings.coupleCard.createNote')}
             </Text>
             <Button
-              label="Create invite code"
+              label={t('settings.coupleCard.createCode')}
               loading={busy}
               onPress={() => run(() => couple.createInvite())}
             />
@@ -232,21 +248,25 @@ function ActiveCouple({
     <Card>
       <Avatars me={user?.displayName} partner={couple.partner.displayName} />
       <Text variant="heading" center>
-        {couple.profile.title || `${user?.displayName} & ${couple.partner.displayName}`}
+        {couple.profile.title ||
+          t('settings.coupleName', {
+            me: user?.displayName ?? '',
+            partner: couple.partner.displayName,
+          })}
       </Text>
       {days ? (
         <Text
           variant="display"
           color="primary"
           center
-          accessibilityLabel={`Together for ${days} days`}
+          accessibilityLabel={t('settings.coupleCard.togetherA11y', { count: days })}
         >
-          {days.toLocaleString(user?.locale)}
-          <Text color="textMuted"> days together</Text>
+          {formatNumber(days, locale)}
+          <Text color="textMuted">{t('settings.coupleCard.daysTogether', { count: days })}</Text>
         </Text>
       ) : (
         <Button
-          label="Add the day you got together"
+          label={t('settings.coupleCard.addStartDate')}
           variant="secondary"
           onPress={() => router.push('/profile/couple')}
         />
@@ -254,14 +274,15 @@ function ActiveCouple({
       {couple.partnerNeedsKey ? (
         <Notice>
           <View style={{ gap: spacing.sm }}>
-            <Text variant="bodyStrong">{couple.partnerNeedsKey.name} started a new diary</Text>
+            <Text variant="bodyStrong">
+              {t('settings.coupleCard.partnerNewDiary', { name: couple.partnerNeedsKey.name })}
+            </Text>
             <Text color="textMuted">
-              Share your couple key again so they can read your shared memories. If you can, check
-              this safety code matches the one on their phone:{' '}
+              {t('settings.coupleCard.partnerNewDiaryBody')}
               <Text variant="bodyStrong">{couple.partnerNeedsKey.safetyCode}</Text>
             </Text>
             <Button
-              label="Share our key"
+              label={t('settings.coupleCard.shareKey')}
               loading={busy}
               onPress={() => run(() => couple.reshareToPartner())}
             />

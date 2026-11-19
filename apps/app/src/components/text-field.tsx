@@ -1,6 +1,7 @@
 import { useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
+import { useI18n } from '@/i18n';
 import { fonts, radii, spacing, typeScale, useTheme } from '@/theme';
 
 import { Text } from './text';
@@ -18,6 +19,7 @@ type Props = TextInputProps & {
 /** Labelled input with inline error, large touch target and optional show/hide for passwords. */
 export function TextField({ label, error, hint, secure, style, ref, ...rest }: Props) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   const borderColor = error ? c.danger : focused ? c.primary : c.border;
@@ -52,12 +54,12 @@ export function TextField({ label, error, hint, secure, style, ref, ...rest }: P
           <Pressable
             onPress={() => setHidden((h) => !h)}
             accessibilityRole="button"
-            accessibilityLabel={hidden ? 'Show password' : 'Hide password'}
+            accessibilityLabel={t(hidden ? 'auth.fields.showPassword' : 'auth.fields.hidePassword')}
             hitSlop={8}
             style={styles.toggle}
           >
             <Text variant="label" color="primary">
-              {hidden ? 'SHOW' : 'HIDE'}
+              {t(hidden ? 'common.actions.show' : 'common.actions.hide').toLocaleUpperCase()}
             </Text>
           </Pressable>
         ) : null}

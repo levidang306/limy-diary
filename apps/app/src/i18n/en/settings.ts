@@ -1,0 +1,223 @@
+/** settings screens (English is the source of truth). */
+export default {
+  typeToConfirm: 'Type {word} to confirm',
+  coupleName: '{me} & {partner}',
+
+  home: {
+    greeting: {
+      morning: 'Good morning',
+      afternoon: 'Good afternoon',
+      evening: 'Good evening',
+    },
+    greetingName: '{greeting}, {name}',
+    subtitle: 'Your little diary for two',
+    recently: 'Recently',
+    writeToday: 'Write today’s entry',
+    emptyTitle: 'Nothing written yet',
+    emptyBody: 'Your first entry will appear here. Private by default — always.',
+  },
+
+  profile: {
+    exportTitle: 'Export our journey',
+    exportDetail: 'Turn your memories into a PDF book',
+    diaryLockTitle: 'Diary lock',
+    diaryLockDetail: 'Passphrase, recovery code, lock this device',
+    coupleTitle: 'Couple space',
+    coupleDetail: 'Your partner, the day you met, invites',
+    storageTitle: 'Photo storage',
+    storageDetail: '{used} of {quota} used · encrypted',
+    storageChecking: 'Checking…',
+    languageDetail: 'Saved to your account and used on this device',
+    devicesTitle: 'Signed-in devices',
+    devicesDetail: 'See where you’re signed in and sign out remotely',
+    passwordTitle: 'Change password',
+    passwordDetail: 'Your login password',
+    deleteTitle: 'Delete account',
+    deleteDetail: 'Remove your account and diary for good',
+    reportTitle: 'Report a problem',
+    reportDetail: 'Tell the Limy team about a bug, your account or your safety',
+    privacyTitle: 'Privacy policy',
+    privacyDetail: 'What Limy can and can’t see',
+    termsTitle: 'Terms of use',
+    termsDetail: 'The agreement between you and Limy',
+    labTitle: 'Crypto lab',
+    labDetail: 'Self-test & Argon2id benchmark for this device',
+    signOut: 'Sign out',
+    footer: 'Limy {version} · made with care for two',
+  },
+
+  couple: {
+    title: 'Couple space',
+    subtitle: 'Shared between the two of you · end-to-end encrypted',
+    detailsHeading: 'Our details',
+    saved: 'Saved. Only the two of you can read this.',
+    saveError: 'Could not save.',
+    leaveError: 'Could not leave.',
+    nameLabel: 'Name for the two of you (optional)',
+    startLabel: 'THE DAY YOU GOT TOGETHER',
+    dateWithDays: '{date} · {days}',
+    chooseDate: 'Choose a date',
+    leaveHeading: 'Leave couple space',
+    leaveBody: 'You’ll lose access to your shared memories straight away, on every device.',
+    leavePartnerKeeps: '{name} keeps them.',
+    leaveBodyEnd:
+      'Your personal diary isn’t affected. What has already been seen can’t be “unseen”.',
+    leave: 'Leave',
+    stay: 'Stay',
+    leaveStart: 'Leave couple space…',
+  },
+
+  coupleCard: {
+    verifyEmailFirst: 'Confirm your email first (see above), then invite your partner.',
+    shareMessage:
+      'Join me on Limy — our little diary for two 💞\n{link}\n\nOr enter this code in the app: {code}',
+    inviteHeading: 'Invite your person',
+    inviteBody:
+      'Share a private link so you can keep memories together. Only the two of you can read them.',
+    invitePartner: 'Invite my partner',
+    haveCode: 'I have a code',
+    yourPartner: 'your partner',
+    waitingHeading: 'Waiting for {name}',
+    waitingBody:
+      'You started a new diary, so this device can’t open your shared memories yet. When {name} opens Limy, they’ll be asked to share your couple key again.',
+    safetyCodeBefore: 'Your safety code: ',
+    safetyCodeAfter: ' — {name} should see the same code.',
+    sendToPartner: 'Send this to your partner',
+    inviteCodeA11y: 'Invite code {code}',
+    codeNote:
+      'Works once, for 7 days. The code itself is the key — only share it with your partner.',
+    linkCopied: 'Link copied ✓',
+    shareLink: 'Share invite link',
+    newCode: 'Make a new code',
+    createNote: 'Create a private invite code to send to your partner.',
+    createCode: 'Create invite code',
+    togetherA11y: { one: 'Together for {count} day', other: 'Together for {count} days' },
+    daysTogether: { one: ' day together', other: ' days together' },
+    addStartDate: 'Add the day you got together',
+    partnerNewDiary: '{name} started a new diary',
+    partnerNewDiaryBody:
+      'Share your couple key again so they can read your shared memories. If you can, check this safety code matches the one on their phone: ',
+    shareKey: 'Share our key',
+  },
+
+  coupleStore: {
+    loadError: 'Could not load your couple space.',
+    codeMismatch: 'That code doesn’t match this invite. Check it and try again.',
+    noSpace: 'There’s no couple space yet.',
+    noKey: 'This device doesn’t have your couple key yet.',
+    nothingToShare: 'There’s nothing to share yet.',
+  },
+
+  devices: {
+    title: 'Signed-in devices',
+    subtitle: 'Sign out any device you don’t recognise.',
+    loadError: 'Could not load devices.',
+    revokeError: 'Could not sign out that device.',
+    platform: {
+      IOS: 'iPhone / iPad',
+      ANDROID: 'Android',
+      WEB: 'Web browser',
+    },
+    thisDevice: 'this device',
+    activeNow: 'active now',
+    activeMinutes: 'active {count} min ago',
+    activeHours: 'active {count} h ago',
+    activeDays: { one: 'active {count} day ago', other: 'active {count} days ago' },
+    signOut: 'Sign out',
+  },
+
+  diaryLock: {
+    title: 'Diary lock',
+    subtitle:
+      'Your diary is end-to-end encrypted. These keys never leave your devices unencrypted.',
+    recovered:
+      'Unlocked with your recovery code. If you’ve forgotten your passphrase, choose a new one below.',
+    changeHeading: 'Change diary passphrase',
+    changeBody:
+      'Needed when you sign in on a new device. Your entries don’t need to be re-encrypted.',
+    mismatch: 'The two passphrases don’t match.',
+    changed: 'Diary passphrase changed. Use the new one on your next device.',
+    changeError: 'Could not change the passphrase.',
+    newPassphrase: 'New passphrase',
+    typeAgain: 'Type it again',
+    changeButton: 'Change passphrase',
+    recoveryHeading: 'Recovery code',
+    recoveryBody:
+      'Lost it, or think someone else has seen it? Make a new one — the old one stops working.',
+    recoverySaved: 'New recovery code saved. The old one no longer works.',
+    recoveryError: 'Could not save the new code.',
+    useNewCode: 'Use this new code',
+    savedIt: 'I’ve saved it',
+    createCode: 'Create a new recovery code',
+    lockBrowserHeading: 'Lock this browser',
+    lockDeviceHeading: 'Lock this device',
+    lockBrowserBody:
+      'Removes the diary key from this browser. You’ll need your passphrase to open the diary here again. Signing out does this automatically.',
+    lockDeviceBody:
+      'Removes the diary key from this device. You’ll need your passphrase to open the diary here again. Signing out does this automatically.',
+    lockNow: 'Lock now',
+  },
+
+  password: {
+    title: 'Change password',
+    subtitle: 'Other devices will be signed out. Your diary passphrase doesn’t change.',
+    tooShort: 'New password must be at least {min} characters.',
+    done: 'Password changed. Other devices were signed out.',
+    current: 'Current password',
+    new: 'New password',
+    hint: 'At least {min} characters.',
+    button: 'Change password',
+  },
+
+  report: {
+    title: 'Report a problem',
+    subtitle: 'Tell the Limy team what’s going on',
+    notice:
+      'What you write here is sent to the Limy team as plain text so we can read it. Nothing from your diary is included — please don’t paste anything you want to keep private.',
+    reason: {
+      BUG: { title: 'Something isn’t working', body: 'A bug, a crash, something slow' },
+      ACCOUNT: { title: 'My account', body: 'Signing in, email, my diary lock' },
+      PRIVACY: { title: 'Privacy', body: 'A question or worry about my data' },
+      SAFETY: { title: 'I don’t feel safe', body: 'Something about my relationship' },
+      OTHER: { title: 'Something else', body: 'Ideas and anything else' },
+    },
+    whatAbout: 'WHAT IS IT ABOUT?',
+    whoAbout: 'WHO IS IT ABOUT?',
+    aboutPartner: 'About {name}',
+    aboutMyPartner: 'About my partner',
+    aboutPartnerBody: 'The team can see which account it’s about. Your partner isn’t told.',
+    aboutApp: 'About the app',
+    aboutAppBody: 'Not about a person',
+    detailsLabel: 'Tell us more',
+    detailsPlaceholder: 'What happened? What did you expect?',
+    send: 'Send to the Limy team',
+    thanksTitle: 'Thank you',
+    thanksSubtitle: 'Your message reached the Limy team.',
+    thanksSafety:
+      'We’ll look at it as soon as we can. If you are in danger right now, please contact your local emergency number.',
+    thanksDefault: 'We read every message. If we need more details, we’ll email you.',
+  },
+
+  deleteAccount: {
+    title: 'Delete account',
+    subtitle: 'This can’t be undone',
+    removes: 'Deleting your account removes, right away:',
+    itemDiary: '• your personal diary, drafts and photos',
+    itemShared: '• the memories you shared, and your notes and reactions',
+    itemSharedWith: '• the memories you shared with {name}, and your notes and reactions',
+    itemAccount: '• your account, devices and diary keys',
+    partnerKeeps:
+      '{name} keeps the memories they wrote. You’ll leave your couple space, and their app will renew your shared key.',
+    noWayBack: 'Limy can’t bring any of it back afterwards.',
+    exportFirst: 'Make a memory book of your diary first →',
+    password: 'Your password',
+    wrongPassword: 'That password isn’t right.',
+    reauth: 'For your safety, sign out and sign in again, then come back here within 10 minutes.',
+    button: 'Delete my account forever',
+    keep: 'Keep my account',
+  },
+
+  legal: {
+    updated: 'Last updated {date}',
+  },
+};

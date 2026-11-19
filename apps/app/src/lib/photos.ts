@@ -4,6 +4,8 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
+import { translate } from '@/i18n/runtime';
+
 import { api } from './api';
 import { base64ToBytes, bytesToBase64 } from './base64';
 
@@ -33,7 +35,7 @@ export interface SealedPhoto {
 export async function pickFromLibrary(max: number): Promise<PickedPhoto[]> {
   if (Platform.OS !== 'web') {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) throw new Error('Limy needs access to your photos to add them to an entry.');
+    if (!perm.granted) throw new Error(translate('diary.errors.photoAccess'));
   }
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -50,7 +52,7 @@ export async function pickFromLibrary(max: number): Promise<PickedPhoto[]> {
 
 export async function takePhoto(): Promise<PickedPhoto[]> {
   const perm = await ImagePicker.requestCameraPermissionsAsync();
-  if (!perm.granted) throw new Error('Limy needs camera access to take a photo.');
+  if (!perm.granted) throw new Error(translate('diary.errors.cameraAccess'));
   const res = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
     quality: 1,
@@ -75,7 +77,7 @@ async function render(uri: string, edge: number, srcW: number, srcH: number, com
     compress,
     base64: true,
   });
-  if (!saved.base64) throw new Error('Could not process photo');
+  if (!saved.base64) throw new Error(translate('diary.errors.processPhoto'));
   return { bytes: base64ToBytes(saved.base64), w: saved.width, h: saved.height };
 }
 
@@ -118,8 +120,8 @@ function put(
     xhr.onload = () =>
       xhr.status >= 200 && xhr.status < 300
         ? resolve()
-        : reject(new Error(`Upload failed (${xhr.status})`));
-    xhr.onerror = () => reject(new Error('Upload failed — check your connection.'));
+        : reject(new Error(translate('diary.errors.uploadFailedStatus', { status: xhr.status })));
+    xhr.onerror = () => reject(new Error(translate('diary.errors.uploadOffline')));
     xhr.send(body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer);
   });
 }
@@ -188,7 +190,7 @@ export async function loadPhotoUri(
   const hit = cache.get(key);
   if (hit) return hit;
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Photo download failed (${res.status})`);
+  if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
   const blob = new Uint8Array(await res.arrayBuffer());
   const plain = c.openFile(photoKey(c, dek, id), blob, { type: variant, id, keyVersion: 1 });
   const uri =
@@ -214,7 +216,7 @@ export async function loadPhotoBytes(
   variant: 'photo' | 'thumb',
 ): Promise<Uint8Array> {
   const res = await fetch(url);
-  if (!res.ok) throw new Error(`Photo download failed (${res.status})`);
+  if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
   const blob = new Uint8Array(await res.arrayBuffer());
   return c.openFile(photoKey(c, dek, id), blob, { type: variant, id, keyVersion: 1 });
 }

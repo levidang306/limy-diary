@@ -11,7 +11,6 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
@@ -22,6 +21,7 @@ import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { getCrypto } from '@/lib/crypto';
 import { formatDay, fromDay, today } from '@/lib/dates';
@@ -72,7 +72,7 @@ interface EditorPhoto {
 export default function WriteEntry() {
   const params = useLocalSearchParams<{ id?: string; date?: string; scope?: string }>();
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const diary = useDiary();
   const couple = useCouple();
   const [scope, setScope] = useState<EntryScope>(params.scope === 'shared' ? 'SHARED' : 'PERSONAL');
@@ -142,10 +142,10 @@ export default function WriteEntry() {
       if (local && server && local.baseRevision !== null && local.baseRevision < server.revision) {
         setNotice({
           tone: 'info',
-          text: 'You have unsent changes on this device. Saving will replace the newer server copy.',
+          text: t('diary.write.notices.staleLocal'),
         });
       } else if (local) {
-        setNotice({ tone: 'info', text: 'Restored your unsent changes from this device.' });
+        setNotice({ tone: 'info', text: t('diary.write.notices.restored') });
       }
       setId(entryId);
       setLoaded(true);
@@ -211,7 +211,7 @@ export default function WriteEntry() {
     } catch (e) {
       updatePhoto(photo.id, {
         state: 'error',
-        error: e instanceof ApiError ? e.message : 'Upload failed',
+        error: e instanceof ApiError ? e.message : t('diary.write.notices.uploadFailed'),
       });
     }
   }
@@ -222,7 +222,7 @@ export default function WriteEntry() {
     if (room <= 0)
       return setNotice({
         tone: 'info',
-        text: `An entry can hold up to ${MAX_MEDIA_PER_ENTRY} photos.`,
+        text: t('diary.write.notices.maxPhotos', { count: MAX_MEDIA_PER_ENTRY }),
       });
     let picked: PickedPhoto[];
     try {
@@ -233,7 +233,7 @@ export default function WriteEntry() {
     } catch (e) {
       return setNotice({
         tone: 'error',
-        text: e instanceof Error ? e.message : 'Could not open photos.',
+        text: e instanceof Error ? e.message : t('diary.write.notices.openPhotosFailed'),
       });
     }
     if (picked.length === 0) return;
@@ -263,7 +263,10 @@ export default function WriteEntry() {
           );
         } catch (e) {
           if (__DEV__) console.warn('Photo processing failed', e);
-          updatePhoto(next.photo.id, { state: 'error', error: 'Could not read this photo' });
+          updatePhoto(next.photo.id, {
+            state: 'error',
+            error: t('diary.write.notices.readFailed'),
+          });
         }
       }
     };
@@ -281,20 +284,20 @@ export default function WriteEntry() {
   async function submit(status: 'PUBLISHED' | 'DRAFT', overwrite = false) {
     if (!id || !dek) return;
     if (!body.trim() && !title.trim() && photos.length === 0)
-      return setNotice({ tone: 'error', text: 'Write a few words or add a photo first.' });
+      return setNotice({ tone: 'error', text: t('diary.write.notices.empty') });
     if (photos.some((p) => p.state === 'processing' || p.state === 'uploading')) {
-      return setNotice({ tone: 'info', text: 'Wait a moment — photos are still uploading.' });
+      return setNotice({ tone: 'info', text: t('diary.write.notices.stillUploading') });
     }
     if (scope === 'SHARED' && !isExisting.current && couple.status !== 'active') {
       return setNotice({
         tone: 'error',
-        text: 'Shared memories need your couple space. Your writing is kept on this device.',
+        text: t('diary.write.notices.needsCouple'),
       });
     }
     if (photos.some((p) => p.state === 'error')) {
       return setNotice({
         tone: 'error',
-        text: 'Some photos didn’t upload. Retry or remove them first.',
+        text: t('diary.write.notices.photoErrors'),
       });
     }
     setBusy(status === 'PUBLISHED' ? 'publish' : 'draft');
@@ -320,26 +323,23 @@ export default function WriteEntry() {
       if (e instanceof ApiError && e.code === 'REVISION_CONFLICT') {
         setNotice({
           tone: 'error',
-          text: 'This entry was changed on another device since you opened it.',
-          action: { label: 'Save mine anyway', run: () => submit(status, true) },
+          text: t('diary.write.notices.conflict'),
+          action: { label: t('diary.write.notices.saveMine'), run: () => submit(status, true) },
         });
       } else if (e instanceof ApiError && e.code === 'INVALID_MEDIA') {
         setNotice({
           tone: 'error',
-          text: 'Some photos expired before saving (unsent photos are kept for 24 hours). Remove and add them again.',
+          text: t('diary.write.notices.mediaExpired'),
         });
       } else if (e instanceof ApiError && e.status === 0) {
         setNotice({
           tone: 'info',
-          text: 'You’re offline. Your writing is saved on this device — find it under Drafts and send it when you’re back online.',
+          text: t('diary.write.notices.offline'),
         });
       } else {
         setNotice({
           tone: 'error',
-          text:
-            e instanceof ApiError
-              ? e.message
-              : 'Could not save. Your writing is kept on this device.',
+          text: e instanceof ApiError ? e.message : t('diary.write.notices.saveFailed'),
         });
       }
     } finally {
@@ -349,8 +349,10 @@ export default function WriteEntry() {
 
   if (!loaded) {
     return (
-      <Screen title={scope === 'SHARED' ? 'New shared memory' : 'New entry'}>
-        <Text color="textMuted">Opening…</Text>
+      <Screen
+        title={scope === 'SHARED' ? t('diary.write.titleNewShared') : t('diary.write.titleNew')}
+      >
+        <Text color="textMuted">{t('diary.opening')}</Text>
       </Screen>
     );
   }
@@ -362,17 +364,23 @@ export default function WriteEntry() {
   return (
     <Screen
       title={
-        isExisting.current ? 'Edit entry' : scope === 'SHARED' ? 'New shared memory' : 'New entry'
+        isExisting.current
+          ? t('diary.write.titleEdit')
+          : scope === 'SHARED'
+            ? t('diary.write.titleNewShared')
+            : t('diary.write.titleNew')
       }
       subtitle={
         scope === 'SHARED'
-          ? `Shared with ${couple.partner?.displayName ?? 'your partner'} 💞`
-          : 'Only you can read this 🔒'
+          ? couple.partner?.displayName
+            ? t('diary.write.subtitleShared', { name: couple.partner.displayName })
+            : t('diary.write.subtitleSharedPartner')
+          : t('diary.write.subtitlePrivate')
       }
       right={
         <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12}>
           <Text color="primary" variant="bodyStrong">
-            Close
+            {t('common.actions.close')}
           </Text>
         </Pressable>
       }
@@ -395,10 +403,10 @@ export default function WriteEntry() {
           style={styles.dateRow}
         >
           <Text variant="label" color="textMuted">
-            DATE
+            {t('diary.write.date')}
           </Text>
           <Text variant="bodyStrong" color="primary">
-            {formatDay(occurredOn, user?.locale, {
+            {formatDay(occurredOn, locale, {
               weekday: 'long',
               day: 'numeric',
               month: 'long',
@@ -412,7 +420,7 @@ export default function WriteEntry() {
             year={calMonth.y}
             month={calMonth.m}
             selected={occurredOn}
-            locale={user?.locale}
+            locale={locale}
             onChangeMonth={(y, m) => setCalMonth({ y, m })}
             onSelect={(d) => {
               edit(setOccurredOn)(d);
@@ -424,7 +432,7 @@ export default function WriteEntry() {
 
       <View style={{ gap: spacing.sm }}>
         <Text variant="label" color="textMuted">
-          HOW ARE YOU FEELING?
+          {t('diary.write.feeling')}
         </Text>
         <MoodPicker value={mood} onChange={edit(setMood)} />
       </View>
@@ -433,18 +441,18 @@ export default function WriteEntry() {
         <TextInput
           value={title}
           onChangeText={edit(setTitle)}
-          placeholder="Title (optional)"
+          placeholder={t('diary.write.titlePlaceholder')}
           placeholderTextColor={c.textMuted}
-          accessibilityLabel="Title"
+          accessibilityLabel={t('diary.write.titleLabel')}
           maxLength={200}
           style={[styles.title, { color: c.text, fontFamily: fonts.serif }]}
         />
         <TextInput
           value={body}
           onChangeText={edit(setBody)}
-          placeholder="What happened today?"
+          placeholder={t('diary.write.bodyPlaceholder')}
           placeholderTextColor={c.textMuted}
-          accessibilityLabel="Entry"
+          accessibilityLabel={t('diary.write.bodyLabel')}
           multiline
           textAlignVertical="top"
           autoFocus={Platform.OS === 'web' && !isExisting.current}
@@ -452,7 +460,12 @@ export default function WriteEntry() {
         />
         <Text variant="caption" color="textMuted">
           {savedLocallyAt
-            ? `Saved on this device · ${savedLocallyAt.toLocaleTimeString(user?.locale, { hour: '2-digit', minute: '2-digit' })}`
+            ? t('diary.write.savedOnDevice', {
+                time: savedLocallyAt.toLocaleTimeString(locale, {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              })
             : ' '}
         </Text>
       </Card>
@@ -460,10 +473,11 @@ export default function WriteEntry() {
       <Card>
         <View style={styles.photoHeader}>
           <Text variant="label" color="textMuted">
-            PHOTOS {photos.length ? `· ${photos.length}/${MAX_MEDIA_PER_ENTRY}` : ''}
+            {t('diary.write.photos')}{' '}
+            {photos.length ? `· ${photos.length}/${MAX_MEDIA_PER_ENTRY}` : ''}
           </Text>
           <Text variant="caption" color="textMuted">
-            Encrypted before upload · location data removed
+            {t('diary.write.photosHint')}
           </Text>
         </View>
         {photos.length ? (
@@ -485,7 +499,9 @@ export default function WriteEntry() {
                   <View style={styles.overlay}>
                     <ActivityIndicator color="#fff" />
                     <Text variant="label" style={{ color: '#fff' }}>
-                      {p.state === 'processing' ? 'Preparing' : `${Math.round(p.progress * 100)}%`}
+                      {p.state === 'processing'
+                        ? t('diary.write.preparing')
+                        : `${Math.round(p.progress * 100)}%`}
                     </Text>
                   </View>
                 ) : null}
@@ -493,11 +509,13 @@ export default function WriteEntry() {
                   <Pressable
                     style={[styles.overlay, { backgroundColor: 'rgba(160,40,40,0.75)' }]}
                     accessibilityRole="button"
-                    accessibilityLabel="Retry upload"
+                    accessibilityLabel={
+                      p.sealed ? t('diary.write.retryUpload') : t('diary.write.removePhoto')
+                    }
                     onPress={() => (p.sealed ? upload(p, p.sealed) : removePhoto(p.id))}
                   >
                     <Text variant="label" style={{ color: '#fff', textAlign: 'center' }}>
-                      {p.sealed ? 'Retry' : 'Remove'}
+                      {p.sealed ? t('diary.write.retry') : t('diary.write.remove')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -505,7 +523,7 @@ export default function WriteEntry() {
                   {i > 0 ? (
                     <Pressable
                       onPress={() => movePhoto(i, -1)}
-                      accessibilityLabel="Move photo earlier"
+                      accessibilityLabel={t('diary.write.moveEarlier')}
                       hitSlop={6}
                       style={styles.chip}
                     >
@@ -516,7 +534,7 @@ export default function WriteEntry() {
                   ) : null}
                   <Pressable
                     onPress={() => removePhoto(p.id)}
-                    accessibilityLabel="Remove photo"
+                    accessibilityLabel={t('diary.write.removePhoto')}
                     hitSlop={6}
                     style={styles.chip}
                   >
@@ -527,7 +545,7 @@ export default function WriteEntry() {
                   {i < photos.length - 1 ? (
                     <Pressable
                       onPress={() => movePhoto(i, 1)}
-                      accessibilityLabel="Move photo later"
+                      accessibilityLabel={t('diary.write.moveLater')}
                       hitSlop={6}
                       style={styles.chip}
                     >
@@ -544,7 +562,7 @@ export default function WriteEntry() {
         <View style={styles.photoButtons}>
           <View style={{ flex: 1 }}>
             <Button
-              label="Add photos"
+              label={t('diary.write.addPhotos')}
               variant="secondary"
               onPress={() => addPhotos('library')}
               disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
@@ -553,7 +571,7 @@ export default function WriteEntry() {
           {Platform.OS !== 'web' ? (
             <View style={{ flex: 1 }}>
               <Button
-                label="Camera"
+                label={t('diary.write.camera')}
                 variant="secondary"
                 onPress={() => addPhotos('camera')}
                 disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
@@ -564,13 +582,15 @@ export default function WriteEntry() {
       </Card>
 
       <Button
-        label={uploading ? `Uploading ${uploading} photo${uploading === 1 ? '' : 's'}…` : 'Save'}
+        label={
+          uploading ? t('diary.write.uploading', { count: uploading }) : t('common.actions.save')
+        }
         onPress={() => submit('PUBLISHED')}
         loading={busy === 'publish'}
         disabled={busy !== null || uploading > 0}
       />
       <Button
-        label="Save as draft"
+        label={t('diary.write.saveDraft')}
         variant="secondary"
         onPress={() => submit('DRAFT')}
         loading={busy === 'draft'}

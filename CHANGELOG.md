@@ -4,6 +4,18 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 10, part 2 (English & Vietnamese)
+
+- The whole app in English and Vietnamese: a small typed i18n (`apps/app/src/i18n`, ~600 messages per language; a missing Vietnamese key fails the build), plurals, dates and numbers in the active language, API errors translated by code.
+- Language switch on the sign-in screens and in Settings. A language picked before signing in is saved to the account; new accounts keep the language they signed up in (`locale` on signup and Google sign-in).
+- Emails (confirm email, reset password, account deleted) and push notifications are written in the recipient's language. 2 new e2e tests.
+- Memory books and films come out in the app's language (labels, dates, “days together”); the embedded fonts cover all Vietnamese diacritics.
+- Vietnamese privacy policy and terms.
+
+### Fixed
+
+- After signing in or out the app could open the Terms page instead of Unlock / Sign in: every guarded route group now redirects explicitly.
+
 ### Added — Milestone 10, part 1 (deletion, legal, backups, hardening)
 
 - Account deletion: Settings → Delete account (password or a recent sign-in, typed confirmation) deletes at once — leaves the couple space (partner renews the key), deletes photo objects, notes, reactions and the account; the partner keeps their own memories; a confirmation email follows. Admin-scheduled deletions are purged by an hourly job after 7 days (`DELETION_GRACE_DAYS`); the admin page shows the date. 4 e2e tests.

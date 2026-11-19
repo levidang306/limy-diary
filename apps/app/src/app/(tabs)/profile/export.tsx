@@ -13,8 +13,9 @@ import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
-import { KIND_TITLES, makeMemoryBook, type BookStage, type MadeBook } from '@/lib/memory-book';
+import { kindTitle, makeMemoryBook, type BookStage, type MadeBook } from '@/lib/memory-book';
 import { usePublicConfig } from '@/lib/public-config';
 import { clearSavedPdfs, savePdf } from '@/lib/save-file';
 import { radii, spacing, useTheme } from '@/theme';
@@ -22,10 +23,10 @@ import { radii, spacing, useTheme } from '@/theme';
 /** "Export our journey": a memory book PDF made on this device (PRD §5.8). */
 export default function ExportScreen() {
   const { c } = useTheme();
+  const { t, locale } = useI18n();
   const { user } = useAuth();
   const couple = useCouple();
   const diary = useDiary();
-  const locale = user?.locale ?? 'en';
   const films = usePublicConfig().features.memoryFilms;
   const [includePhotos, setIncludePhotos] = useState(true);
   const {
@@ -36,7 +37,7 @@ export default function ExportScreen() {
     sections,
   } = useScope({
     countPhotos: includePhotos,
-    invite: 'Invite your partner to make books of your shared memories too.',
+    invite: t('memories.book.invite'),
   });
   const [template, setTemplate] = useState<TemplateId>('polaroid');
   const [title, setTitle] = useState('');
@@ -69,7 +70,7 @@ export default function ExportScreen() {
           kind: effectiveKind,
           period,
           template,
-          title: title.trim() || KIND_TITLES[effectiveKind],
+          title: title.trim() || kindTitle(effectiveKind, locale),
           dedication,
           includePhotos,
           showDuration,
@@ -87,7 +88,7 @@ export default function ExportScreen() {
       );
       if (!made) return;
       if (made.entryCount === 0) {
-        setError('There are no memories in this period yet. Try another one.');
+        setError(t('memories.keepsake.empty'));
         return;
       }
       setBook(made);
@@ -95,11 +96,7 @@ export default function ExportScreen() {
     } catch (e) {
       if (e instanceof BookCancelledError) return;
       if (__DEV__) console.warn('Book failed', e);
-      setError(
-        e instanceof ApiError
-          ? e.message
-          : 'Something went wrong while making your book. Please try again.',
-      );
+      setError(e instanceof ApiError ? e.message : t('memories.book.failed'));
     } finally {
       setStage(null);
     }
@@ -115,18 +112,16 @@ export default function ExportScreen() {
         : 0;
 
   return (
-    <Screen title="Export our journey" subtitle="A memory book, made on your device">
+    <Screen title={t('memories.book.title')} subtitle={t('memories.book.subtitle')}>
       <Notice>
-        {`Your book is made right here on this device from your encrypted diary — it never passes through Limy’s servers.${
-          paired
-            ? ' Only entries you can open are included, so your partner’s private diary never is.'
-            : ''
-        }`}
+        {paired
+          ? `${t('memories.book.privacy')} ${t('memories.book.privacyPaired')}`
+          : t('memories.book.privacy')}
       </Notice>
 
       {sections}
 
-      <Section label="TEMPLATE">
+      <Section label={t('memories.book.template')}>
         <View style={styles.row}>
           <TemplateCard
             id="polaroid"
@@ -141,27 +136,31 @@ export default function ExportScreen() {
         </View>
       </Section>
 
-      <Section label="MAKE IT YOURS">
+      <Section label={t('memories.keepsake.makeItYours')}>
         <TextField
-          label="Cover title"
+          label={t('memories.book.coverTitle')}
           value={title}
           onChangeText={setTitle}
-          placeholder={KIND_TITLES[effectiveKind]}
+          placeholder={kindTitle(effectiveKind, locale)}
           maxLength={80}
         />
         <TextField
-          label="A message on the first page (optional)"
+          label={t('memories.book.dedication')}
           value={dedication}
           onChangeText={setDedication}
-          placeholder="For you — for every rainy Sunday…"
+          placeholder={t('memories.book.dedicationPlaceholder')}
           multiline
           maxLength={600}
           style={{ minHeight: 80, textAlignVertical: 'top' }}
         />
-        <Toggle label="Include photos" value={includePhotos} onChange={setIncludePhotos} />
+        <Toggle
+          label={t('memories.book.includePhotos')}
+          value={includePhotos}
+          onChange={setIncludePhotos}
+        />
         {paired && effectiveKind !== 'PERSONAL' && couple.profile.startDate ? (
           <Toggle
-            label="Show how long you’ve been together"
+            label={t('memories.keepsake.showDuration')}
             value={showDuration}
             onChange={setShowDuration}
           />
@@ -174,14 +173,19 @@ export default function ExportScreen() {
         <Card>
           <Text variant="bodyStrong">
             {stage.stage === 'entries'
-              ? 'Opening your memories…'
+              ? t('memories.keepsake.opening')
               : stage.stage === 'saving'
-                ? 'Putting the pages together…'
-                : `Laying out ${stage.progress.entriesDone} of ${stage.progress.entriesTotal} memories${
-                    stage.progress.photosTotal
-                      ? ` · ${stage.progress.photosDone} of ${stage.progress.photosTotal} photos`
-                      : ''
-                  }`}
+                ? t('memories.book.stage.saving')
+                : t('memories.book.stage.layout', {
+                    done: stage.progress.entriesDone,
+                    total: stage.progress.entriesTotal,
+                  }) +
+                  (stage.progress.photosTotal
+                    ? t('memories.book.stage.layoutPhotos', {
+                        done: stage.progress.photosDone,
+                        total: stage.progress.photosTotal,
+                      })
+                    : '')}
           </Text>
           <View style={[styles.track, { backgroundColor: c.surfaceMuted }]}>
             <View
@@ -192,7 +196,7 @@ export default function ExportScreen() {
             />
           </View>
           <Button
-            label="Cancel"
+            label={t('common.actions.cancel')}
             variant="secondary"
             onPress={() => {
               signal.current.aborted = true;
@@ -201,34 +205,46 @@ export default function ExportScreen() {
         </Card>
       ) : book ? (
         <Card>
-          <Text variant="heading">Your book is ready 📚</Text>
+          <Text variant="heading">{t('memories.book.ready')}</Text>
           <Text color="textMuted">
-            {book.pageCount} pages · {book.entryCount}{' '}
-            {book.entryCount === 1 ? 'memory' : 'memories'}
-            {book.photoCount ? ` · ${book.photoCount} photos` : ''}
+            {[
+              t('common.count.pages', { count: book.pageCount }),
+              t('common.count.memories', { count: book.entryCount }),
+              book.photoCount ? t('common.count.photos', { count: book.photoCount }) : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </Text>
           {book.unreadable || book.skippedPhotos ? (
             <Text variant="caption" color="textMuted">
-              {book.unreadable
-                ? `${book.unreadable} ${book.unreadable === 1 ? 'entry' : 'entries'} couldn’t be opened on this device and ${book.unreadable === 1 ? 'was' : 'were'} left out. `
-                : ''}
-              {book.skippedPhotos
-                ? `${book.skippedPhotos} ${book.skippedPhotos === 1 ? 'photo' : 'photos'} couldn’t be loaded.`
-                : ''}
+              {[
+                book.unreadable
+                  ? t('memories.keepsake.unreadable', { count: book.unreadable })
+                  : null,
+                book.skippedPhotos
+                  ? t('memories.keepsake.skippedPhotos', { count: book.skippedPhotos })
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}
             </Text>
           ) : null}
           <Button
-            label={Platform.OS === 'web' ? 'Download again' : 'Share or save'}
+            label={
+              Platform.OS === 'web'
+                ? t('memories.book.downloadAgain')
+                : t('memories.book.shareOrSave')
+            }
             onPress={() => savePdf(book.bytes, book.filename).catch(() => undefined)}
           />
           <Text variant="caption" color="textMuted">
-            The PDF isn’t encrypted — keep it somewhere private.
+            {t('memories.book.notEncrypted')}
           </Text>
         </Card>
       ) : null}
 
       <Button
-        label={book ? 'Make another book' : 'Make my book'}
+        label={book ? t('memories.book.makeAnother') : t('memories.book.make')}
         variant={book ? 'secondary' : 'primary'}
         onPress={generate}
         disabled={busy || !period || estimate?.entries === 0}
@@ -237,7 +253,7 @@ export default function ExportScreen() {
       {films ? (
         <Pressable onPress={() => router.push('/memories/film')} accessibilityRole="link">
           <Text color="primary" center>
-            Or make a memory film 🎬
+            {t('memories.book.orFilm')}
           </Text>
         </Pressable>
       ) : null}
@@ -256,13 +272,14 @@ function TemplateCard({
   onPress: () => void;
 }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   const polaroid = id === 'polaroid';
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
       aria-checked={selected}
-      accessibilityLabel={polaroid ? 'Polaroid template' : 'Classic template'}
+      accessibilityLabel={t(`memories.book.templates.${id}.a11y` as const)}
       style={[
         styles.template,
         {
@@ -299,9 +316,9 @@ function TemplateCard({
           </>
         )}
       </View>
-      <Text variant="bodyStrong">{polaroid ? 'Polaroid' : 'Classic'}</Text>
+      <Text variant="bodyStrong">{t(`memories.book.templates.${id}.name` as const)}</Text>
       <Text variant="caption" color="textMuted" center>
-        {polaroid ? 'Warm pages, framed photos' : 'Clean white pages'}
+        {t(`memories.book.templates.${id}.body` as const)}
       </Text>
     </Pressable>
   );

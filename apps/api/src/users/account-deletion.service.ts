@@ -6,7 +6,7 @@ import { Errors } from '../common/errors.js';
 import { ENV, type Env } from '../config/env.js';
 import { CouplesService } from '../couples/couples.service.js';
 import { MailService } from '../mail/mail.service.js';
-import { accountDeletedMail } from '../mail/templates.js';
+import { accountDeletedMail, mailLang } from '../mail/templates.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -89,7 +89,9 @@ export class AccountDeletionService {
       await tx.user.delete({ where: { id: userId } });
     });
     this.logger.log({ userId }, 'Account deleted');
-    await this.mail.send(accountDeletedMail(user.email, user.displayName, this.env.APP_URL));
+    await this.mail.send(
+      accountDeletedMail(user.email, user.displayName, this.env.APP_URL, mailLang(user.locale)),
+    );
     return true;
   }
 }

@@ -16,11 +16,14 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
 import { useKeys } from '@/auth/keys-context';
+import { subscribeLocale } from '@/i18n/core';
+import { getLocale, translate } from '@/i18n/runtime';
 import { api, ApiError } from '@/lib/api';
 import { getCrypto, nextFrame } from '@/lib/crypto';
 import { localStore } from '@/lib/local-store';
@@ -221,7 +224,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
       await adopt(await fetchSpace());
       setError(null);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load your couple space.');
+      setError(e instanceof ApiError ? e.message : translate('settings.coupleStore.loadError'));
       setStatus((s) => (s === 'loading' ? 'error' : s));
     }
   }, [ready, adopt, fetchSpace]);
@@ -235,7 +238,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => {
         if (cancelled) return;
-        setError(e instanceof ApiError ? e.message : 'Could not load your couple space.');
+        setError(e instanceof ApiError ? e.message : translate('settings.coupleStore.loadError'));
         setStatus('error');
       });
     return () => {
@@ -298,7 +301,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
   );
 
   const createInvite = useCallback(async () => {
-    if (!space || !csk) throw new Error('No couple space');
+    if (!space || !csk) throw new Error(translate('settings.coupleStore.noSpace'));
     const code = await postInvite(space.space.id, csk, space.space.cskVersion);
     await reload();
     return code;
@@ -326,7 +329,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
       });
       return { code, info, csk: key, proof };
     } catch {
-      throw new Error('That code doesn’t match this invite. Check it and try again.');
+      throw new Error(translate('settings.coupleStore.codeMismatch'));
     }
   }, []);
 
@@ -358,7 +361,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     async (p: CoupleProfile) => {
-      if (!space || !csk) throw new Error('No couple key');
+      if (!space || !csk) throw new Error(translate('settings.coupleStore.noKey'));
       const c = await getCrypto();
       const cc = createCoupleCrypto(c);
       await adopt(
@@ -411,7 +414,8 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
   }, [partner, csk]);
 
   const reshareToPartner = useCallback(async () => {
-    if (!space || !csk || !partner?.publicKey) throw new Error('Nothing to share');
+    if (!space || !csk || !partner?.publicKey)
+      throw new Error(translate('settings.coupleStore.nothingToShare'));
     const c = await getCrypto();
     const cc = createCoupleCrypto(c);
     await api.request('POST', '/v1/couples/current/reshare', {
@@ -492,10 +496,16 @@ export function useCouple(): CoupleContextValue {
 export function useAuthorName(): (userId: string) => string {
   const { user } = useAuth();
   const { partner } = useCouple();
+  // Re-render (and rebuild the callback) when the language changes.
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
   return useCallback(
     (id: string) =>
-      id === user?.id ? 'You' : partner?.userId === id ? partner.displayName : 'Your partner',
-    [user?.id, partner],
+      id === user?.id
+        ? translate('common.people.you', undefined, locale)
+        : partner?.userId === id
+          ? partner.displayName
+          : translate('common.people.yourPartner', undefined, locale),
+    [user?.id, partner, locale],
   );
 }
 

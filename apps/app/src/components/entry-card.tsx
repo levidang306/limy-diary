@@ -2,9 +2,9 @@ import { REACTION_EMOJI, type ReactionKind } from '@limy/contracts';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { useAuthorName } from '@/couple/couple-store';
 import { entryHeadline, entrySnippet, type DiaryEntry } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { formatDay } from '@/lib/dates';
 import { spacing } from '@/theme';
 
@@ -14,7 +14,7 @@ import { EncryptedImage } from './photo-thumb';
 import { Text } from './text';
 
 export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () => void }) {
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const authorName = useAuthorName();
   const emoji = moodEmoji(entry.payload?.mood);
   const shared = entry.scope === 'SHARED';
@@ -22,18 +22,18 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
   return (
     <Card
       onPress={onPress ?? (() => router.push(`/diary/entry/${entry.id}`))}
-      accessibilityLabel={entryHeadline(entry)}
+      accessibilityLabel={entryHeadline(entry, t)}
     >
       <View style={styles.top}>
         <Text variant="label" color="textMuted">
-          {formatDay(entry.occurredOn, user?.locale).toUpperCase()}
-          {entry.status === 'DRAFT' ? ' · DRAFT' : ''}
+          {formatDay(entry.occurredOn, locale).toUpperCase()}
+          {entry.status === 'DRAFT' ? ` · ${t('diary.entry.draft')}` : ''}
           {shared ? ` · 💞 ${authorName(entry.authorId).toUpperCase()}` : ''}
         </Text>
         {emoji ? <Text style={{ fontSize: 18, lineHeight: 22 }}>{emoji}</Text> : null}
       </View>
       <Text variant="heading" numberOfLines={2} color={entry.payload ? 'text' : 'textMuted'}>
-        {entryHeadline(entry)}
+        {entryHeadline(entry, t)}
       </Text>
       {entrySnippet(entry) ? (
         <Text color="textMuted" numberOfLines={2}>
@@ -56,9 +56,7 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
         <Text variant="caption" color="textMuted">
           {kinds.map((k) => REACTION_EMOJI[k]).join(' ')}
           {kinds.length && entry.commentCount ? '  ·  ' : ''}
-          {entry.commentCount
-            ? `${entry.commentCount} note${entry.commentCount === 1 ? '' : 's'}`
-            : ''}
+          {entry.commentCount ? t('common.count.notes', { count: entry.commentCount }) : ''}
         </Text>
       ) : null}
     </Card>

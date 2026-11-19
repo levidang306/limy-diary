@@ -1,6 +1,7 @@
 import { moods, type MoodId } from '@limy/design';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useI18n, type MessageKey } from '@/i18n';
 import { radii, spacing, useTheme } from '@/theme';
 
 import { Text } from './text';
@@ -13,8 +14,13 @@ export function MoodPicker({
   onChange: (m: MoodId | undefined) => void;
 }) {
   const { c } = useTheme();
+  const { t } = useI18n();
   return (
-    <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Mood">
+    <View
+      style={styles.row}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t('diary.moods.label')}
+    >
       {moods.map((m) => {
         const active = value === m.id;
         return (
@@ -22,7 +28,7 @@ export function MoodPicker({
             key={m.id}
             accessibilityRole="radio"
             aria-checked={active}
-            accessibilityLabel={m.label}
+            accessibilityLabel={moodLabel(t, m.id)}
             onPress={() => onChange(active ? undefined : m.id)}
             style={[
               styles.chip,
@@ -34,7 +40,7 @@ export function MoodPicker({
           >
             <Text style={styles.emoji}>{m.emoji}</Text>
             <Text variant="label" color={active ? 'text' : 'textMuted'}>
-              {m.label}
+              {moodLabel(t, m.id)}
             </Text>
           </Pressable>
         );
@@ -44,6 +50,10 @@ export function MoodPicker({
 }
 
 export const moodEmoji = (id?: string) => moods.find((m) => m.id === id)?.emoji;
+
+/** The mood's name in the current language (pass `t` from `useI18n()`). */
+export const moodLabel = (t: (key: MessageKey) => string, id: MoodId) =>
+  t(`diary.moods.${id}` as const);
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

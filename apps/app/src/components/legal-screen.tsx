@@ -1,23 +1,26 @@
 import { router } from 'expo-router';
 import { Pressable, View } from 'react-native';
 
-import type { LegalDoc } from '@/legal/content';
+import { useI18n } from '@/i18n';
+import { LEGAL } from '@/legal/content';
 import { spacing } from '@/theme';
 
 import { Screen } from './screen';
 import { Text } from './text';
 
-/** Renders a privacy policy / terms document. Reachable signed in or out. */
-export function LegalScreen({ doc }: { doc: LegalDoc }) {
+/** Renders the privacy policy / terms in the reader's language. Reachable signed in or out. */
+export function LegalScreen({ kind }: { kind: 'privacy' | 'terms' }) {
+  const { t, locale } = useI18n();
+  const doc = LEGAL[locale][kind];
   return (
     <Screen
       title={doc.title}
-      subtitle={`Last updated ${doc.updated}`}
+      subtitle={t('settings.legal.updated', { date: doc.updated })}
       right={
         router.canGoBack() ? (
           <Pressable onPress={() => router.back()} accessibilityRole="button" hitSlop={12}>
             <Text color="primary" variant="bodyStrong">
-              Close
+              {t('common.actions.close')}
             </Text>
           </Pressable>
         ) : undefined

@@ -1,12 +1,18 @@
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { formatMonth, toDay, today } from '@/lib/dates';
+import { useI18n } from '@/i18n';
+import { formatDay, formatMonth, toDay, today } from '@/lib/dates';
 import { radii, spacing, useTheme } from '@/theme';
 
 import { Text } from './text';
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+/** Narrow weekday names, Monday first, in the given language (e.g. M T W… / T2 T3 T4…). */
+function weekdays(locale: string): string[] {
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+  // 1 January 2024 was a Monday.
+  return Array.from({ length: 7 }, (_, i) => fmt.format(new Date(2024, 0, 1 + i)));
+}
 
 /** Month grid (Monday first) with dots for days that have entries. */
 export function Calendar({
@@ -16,7 +22,7 @@ export function Calendar({
   marked,
   onSelect,
   onChangeMonth,
-  locale = 'en',
+  locale: localeProp,
 }: {
   year: number;
   month: number;
@@ -24,9 +30,13 @@ export function Calendar({
   marked?: Set<string>;
   onSelect: (day: string) => void;
   onChangeMonth: (year: number, month: number) => void;
+  /** Defaults to the app language. */
   locale?: string;
 }) {
   const { c } = useTheme();
+  const { t, locale: appLocale } = useI18n();
+  const locale = localeProp ?? appLocale;
+  const weekdayNames = useMemo(() => weekdays(locale), [locale]);
   const cells = useMemo(() => {
     const first = new Date(year, month, 1);
     const lead = (first.getDay() + 6) % 7; // Monday = 0
@@ -37,6 +47,8 @@ export function Calendar({
     return out;
   }, [year, month]);
   const todayStr = today();
+  const label = (day: string) =>
+    formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const shift = (delta: number) => {
     const d = new Date(year, month + delta, 1);
@@ -49,7 +61,7 @@ export function Calendar({
         <Pressable
           onPress={() => shift(-1)}
           accessibilityRole="button"
-          accessibilityLabel="Previous month"
+          accessibilityLabel={t('diary.calendar.previousMonth')}
           hitSlop={12}
           style={styles.nav}
         >
@@ -63,7 +75,7 @@ export function Calendar({
         <Pressable
           onPress={() => shift(1)}
           accessibilityRole="button"
-          accessibilityLabel="Next month"
+          accessibilityLabel={t('diary.calendar.nextMonth')}
           hitSlop={12}
           style={styles.nav}
         >
@@ -73,7 +85,7 @@ export function Calendar({
         </Pressable>
       </View>
       <View style={styles.row}>
-        {WEEKDAYS.map((w, i) => (
+        {weekdayNames.map((w, i) => (
           <Text key={i} variant="label" color="textMuted" style={styles.cellText}>
             {w}
           </Text>
@@ -91,7 +103,9 @@ export function Calendar({
               onPress={() => onSelect(day)}
               accessibilityRole="button"
               aria-selected={isSelected}
-              accessibilityLabel={`${day}${hasEntry ? ', has entries' : ''}`}
+              accessibilityLabel={
+                hasEntry ? t('diary.calendar.dayWithEntries', { date: label(day) }) : label(day)
+              }
               style={styles.cell}
             >
               <View

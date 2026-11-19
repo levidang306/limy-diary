@@ -1,0 +1,65 @@
+import type { Messages } from '../messages';
+
+const vi: Messages['common'] = {
+  appName: 'Limy',
+  tagline: 'cuốn nhật ký nhỏ cho hai người',
+  actions: {
+    cancel: 'Hủy',
+    save: 'Lưu',
+    done: 'Xong',
+    back: 'Quay lại',
+    close: 'Đóng',
+    continue: 'Tiếp tục',
+    retry: 'Thử lại',
+    delete: 'Xóa',
+    edit: 'Sửa',
+    share: 'Chia sẻ',
+    send: 'Gửi',
+    next: 'Tiếp',
+    show: 'Hiện',
+    hide: 'Ẩn',
+    undo: 'Hoàn tác',
+    seeAll: 'Xem tất cả',
+    loadMore: 'Xem thêm',
+  },
+  nav: {
+    home: 'Trang chủ',
+    diary: 'Nhật ký',
+    myDiary: 'Nhật ký của tôi',
+    ourDiary: 'Nhật ký chung',
+    write: 'Viết',
+    create: 'Tạo',
+    memories: 'Kỷ niệm',
+    export: 'Xuất sách',
+    profile: 'Cá nhân',
+    settings: 'Cài đặt',
+  },
+  status: {
+    loading: 'Đang tải…',
+    saving: 'Đang lưu…',
+    saved: 'Đã lưu',
+    offline: 'Bạn đang ngoại tuyến',
+  },
+  people: {
+    you: 'Bạn',
+    yourPartner: 'Người ấy',
+  },
+  count: {
+    memories: { other: '{count} kỷ niệm' },
+    photos: { other: '{count} ảnh' },
+    entries: { other: '{count} trang nhật ký' },
+    days: { other: '{count} ngày' },
+    notes: { other: '{count} lời nhắn' },
+    results: { other: '{count} kết quả' },
+    pages: { other: '{count} trang' },
+  },
+  language: {
+    label: 'Ngôn ngữ',
+    en: 'English',
+    vi: 'Tiếng Việt',
+  },
+  maintenance: '📣 {message}',
+  genericError: 'Có lỗi xảy ra. Bạn thử lại nhé.',
+};
+
+export default vi;

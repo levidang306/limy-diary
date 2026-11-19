@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useAuth } from '@/auth/auth-context';
 import { useAuthorName } from '@/couple/couple-store';
 import { useDiary, type DiaryComment, type DiaryEntry } from '@/diary/diary-store';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { fonts, radii, spacing, useTheme } from '@/theme';
 
@@ -23,6 +24,7 @@ const message = (e: unknown, fallback: string) =>
 export function EntrySocial({ entry }: { entry: DiaryEntry }) {
   const { c } = useTheme();
   const { user } = useAuth();
+  const { t } = useI18n();
   const diary = useDiary();
   const authorName = useAuthorName();
   const [comments, setComments] = useState<DiaryComment[] | null>(null);
@@ -36,7 +38,7 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
     let cancelled = false;
     diary.listComments(entry.id).then(
       (list) => !cancelled && setComments(list),
-      (e) => !cancelled && setError(message(e, 'Could not load notes.')),
+      (e) => !cancelled && setError(message(e, t('diary.social.loadError'))),
     );
     return () => {
       cancelled = true;
@@ -62,18 +64,29 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
 
   return (
     <View style={{ gap: spacing.md }}>
-      <View style={styles.reactions} accessibilityRole="toolbar" accessibilityLabel="Reactions">
+      <View
+        style={styles.reactions}
+        accessibilityRole="toolbar"
+        accessibilityLabel={t('diary.social.reactions')}
+      >
         {KINDS.map((k) => {
           const on = mine(k);
           const people = who(k);
           return (
             <Pressable
               key={k}
-              onPress={() => run(() => diary.react(entry.id, k, !on), 'Could not react.')}
+              onPress={() => run(() => diary.react(entry.id, k, !on), t('diary.social.reactError'))}
               disabled={busy}
               accessibilityRole="button"
               aria-selected={on}
-              accessibilityLabel={`${k}${people.length ? `, from ${people.join(' and ')}` : ''}`}
+              accessibilityLabel={
+                people.length
+                  ? t('diary.social.reactionFrom', {
+                      reaction: t(`diary.social.kinds.${k}` as const),
+                      people: people.join(` ${t('diary.social.and')} `),
+                    })
+                  : t(`diary.social.kinds.${k}` as const)
+              }
               style={[
                 styles.reaction,
                 {
@@ -93,12 +106,12 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
         })}
       </View>
 
-      <Text variant="heading">Notes</Text>
+      <Text variant="heading">{t('diary.social.notes')}</Text>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {comments === null && !error ? <Text color="textMuted">Opening notes…</Text> : null}
-      {comments?.length === 0 ? (
-        <Text color="textMuted">No notes yet. Leave a little one?</Text>
+      {comments === null && !error ? (
+        <Text color="textMuted">{t('diary.social.opening')}</Text>
       ) : null}
+      {comments?.length === 0 ? <Text color="textMuted">{t('diary.social.empty')}</Text> : null}
       {comments?.map((m) => {
         const canEdit = m.authorId === me && m.text !== null;
         const canDelete = m.authorId === me || entry.authorId === me;
@@ -107,18 +120,18 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
           <Card key={m.id} muted={m.authorId !== me}>
             <Text variant="label" color="textMuted">
               {authorName(m.authorId).toUpperCase()}
-              {m.editedAt ? ' · EDITED' : ''}
+              {m.editedAt ? ` · ${t('diary.social.edited')}` : ''}
             </Text>
             {isEditing ? (
               <>
                 <NoteInput
                   value={editing.text}
                   onChange={(text) => setEditing({ id: m.id, text })}
-                  label="Edit note"
+                  label={t('diary.social.editNote')}
                 />
                 <View style={styles.row}>
                   <Pressable onPress={() => setEditing(null)} accessibilityRole="button">
-                    <Text color="textMuted">Cancel</Text>
+                    <Text color="textMuted">{t('common.actions.cancel')}</Text>
                   </Pressable>
                   <Pressable
                     disabled={busy || !editing.text.trim()}
@@ -127,18 +140,18 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
                       run(async () => {
                         await diary.editComment(entry.id, m.id, editing.text);
                         setEditing(null);
-                      }, 'Could not save the note.')
+                      }, t('diary.social.saveError'))
                     }
                   >
                     <Text color="primary" variant="bodyStrong">
-                      Save
+                      {t('common.actions.save')}
                     </Text>
                   </Pressable>
                 </View>
               </>
             ) : (
               <Text selectable color={m.text === null ? 'textMuted' : 'text'}>
-                {m.text ?? 'This note can’t be opened on this device.'}
+                {m.text ?? t('diary.social.unreadable')}
               </Text>
             )}
             {!isEditing && (canEdit || canDelete) ? (
@@ -147,24 +160,24 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
                   <Pressable
                     onPress={() => setEditing({ id: m.id, text: m.text ?? '' })}
                     accessibilityRole="button"
-                    accessibilityLabel="Edit note"
+                    accessibilityLabel={t('diary.social.editNote')}
                   >
                     <Text variant="caption" color="primary">
-                      Edit
+                      {t('common.actions.edit')}
                     </Text>
                   </Pressable>
                 ) : null}
                 {canDelete ? (
                   <Pressable
                     onPress={() =>
-                      run(() => diary.deleteComment(entry.id, m.id), 'Could not remove the note.')
+                      run(() => diary.deleteComment(entry.id, m.id), t('diary.social.removeError'))
                     }
                     disabled={busy}
                     accessibilityRole="button"
-                    accessibilityLabel="Remove note"
+                    accessibilityLabel={t('diary.social.removeNote')}
                   >
                     <Text variant="caption" color="danger">
-                      Remove
+                      {t('diary.social.remove')}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -174,9 +187,14 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
         );
       })}
 
-      <NoteInput value={draft} onChange={setDraft} label="Write a note" />
+      <NoteInput
+        value={draft}
+        onChange={setDraft}
+        label={t('diary.social.writeNote')}
+        placeholder={t('diary.social.placeholder')}
+      />
       <Button
-        label="Send note"
+        label={t('diary.social.send')}
         variant="secondary"
         loading={busy && !!draft.trim()}
         disabled={busy || !draft.trim()}
@@ -184,11 +202,11 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
           run(async () => {
             await diary.addComment(entry.id, draft);
             setDraft('');
-          }, 'Could not send the note.')
+          }, t('diary.social.sendError'))
         }
       />
       <Text variant="caption" color="textMuted" center>
-        Notes are end-to-end encrypted — only the two of you can read them.
+        {t('diary.social.e2e')}
       </Text>
     </View>
   );
@@ -198,17 +216,19 @@ function NoteInput({
   value,
   onChange,
   label,
+  placeholder,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  placeholder?: string;
 }) {
   const { c } = useTheme();
   return (
     <TextInput
       value={value}
       onChangeText={onChange}
-      placeholder={label === 'Write a note' ? 'Write a little note…' : undefined}
+      placeholder={placeholder}
       placeholderTextColor={c.textMuted}
       accessibilityLabel={label}
       multiline

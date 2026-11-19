@@ -17,6 +17,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { getLocale } from '@/i18n/runtime';
 import { api } from '@/lib/api';
 import { currentDevice } from '@/lib/device';
 import { keyStore } from '@/lib/key-store';
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(async (input: Omit<SignupRequest, 'device'>) => {
     const session = await api.request('POST', '/v1/auth/signup', {
-      body: { ...input, device: currentDevice() },
+      body: { locale: getLocale(), ...input, device: currentDevice() },
       schema: authResponseSchema,
       auth: false,
     });
@@ -93,7 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = useCallback(async (idToken: string) => {
     const session = await api.request('POST', '/v1/auth/google', {
-      body: { idToken, device: currentDevice() },
+      body: { idToken, device: currentDevice(), locale: getLocale() },
       schema: authResponseSchema,
       auth: false,
     });

@@ -8,21 +8,24 @@ import { Card } from '@/components/card';
 import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { spacing } from '@/theme';
 
-const PLATFORM_LABEL = { IOS: 'iPhone / iPad', ANDROID: 'Android', WEB: 'Web browser' } as const;
+type T = ReturnType<typeof useI18n>['t'];
 
-function since(iso: string): string {
+function since(t: T, iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (mins < 2) return 'active now';
-  if (mins < 60) return `active ${mins} min ago`;
+  if (mins < 2) return t('settings.devices.activeNow');
+  if (mins < 60) return t('settings.devices.activeMinutes', { count: mins });
   const hours = Math.round(mins / 60);
-  if (hours < 48) return `active ${hours} h ago`;
-  return `active ${Math.round(hours / 24)} days ago`;
+  if (hours < 48) return t('settings.devices.activeHours', { count: hours });
+  return t('settings.devices.activeDays', { count: Math.round(hours / 24) });
 }
 
 export default function Devices() {
+  const { t } = useI18n();
+  const platformLabel = (p: Session['platform']) => t(`settings.devices.platform.${p}`);
   const [items, setItems] = useState<Session[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -33,12 +36,13 @@ export default function Devices() {
     let cancelled = false;
     sessionsApi.list().then(
       (res) => !cancelled && setItems(res.items),
-      (e) => !cancelled && setError(e instanceof ApiError ? e.message : 'Could not load devices.'),
+      (e) =>
+        !cancelled && setError(e instanceof ApiError ? e.message : t('settings.devices.loadError')),
     );
     return () => {
       cancelled = true;
     };
-  }, [version]);
+  }, [version, t]);
 
   async function revoke(id: string) {
     setRevoking(id);
@@ -46,28 +50,31 @@ export default function Devices() {
       await sessionsApi.revoke(id);
       setVersion((v) => v + 1);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not sign out that device.');
+      setError(e instanceof ApiError ? e.message : t('settings.devices.revokeError'));
     } finally {
       setRevoking(null);
     }
   }
 
   return (
-    <Screen title="Signed-in devices" subtitle="Sign out any device you don’t recognise.">
+    <Screen title={t('settings.devices.title')} subtitle={t('settings.devices.subtitle')}>
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {items === null && !error ? <Text color="textMuted">Loading…</Text> : null}
+      {items === null && !error ? (
+        <Text color="textMuted">{t('common.status.loading')}</Text>
+      ) : null}
       {items?.map((s) => (
         <Card key={s.id}>
           <View style={styles.row}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="bodyStrong">{s.deviceName ?? PLATFORM_LABEL[s.platform]}</Text>
+              <Text variant="bodyStrong">{s.deviceName ?? platformLabel(s.platform)}</Text>
               <Text variant="caption" color="textMuted">
-                {PLATFORM_LABEL[s.platform]} · {s.current ? 'this device' : since(s.lastUsedAt)}
+                {platformLabel(s.platform)} ·{' '}
+                {s.current ? t('settings.devices.thisDevice') : since(t, s.lastUsedAt)}
               </Text>
             </View>
             {s.current ? null : (
               <Button
-                label="Sign out"
+                label={t('settings.devices.signOut')}
                 variant="secondary"
                 loading={revoking === s.id}
                 onPress={() => revoke(s.id)}

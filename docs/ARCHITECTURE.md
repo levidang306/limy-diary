@@ -75,6 +75,10 @@ _As built (M9):_ plain React 19 + Vite with a tiny hash router, a fetch wrapper 
 - **Phones**: React Native's engine has no WebCodecs, so the app shows "available on the web for now"; planned: the same package inside a WebView, or a native encoder. `@limy/film` is imported for types only in shared screens so mediabunny never enters the phone bundle.
 - Measured in Chrome: 30 s vertical film in ~10 s, 60 s square film in ~22 s (50 memories, 30 photos).
 
+### 3.5c Languages (M10)
+
+English and Vietnamese. The app uses a small typed i18n (`apps/app/src/i18n`): one object per namespace and language, English as the source of truth, Vietnamese typed against it so a missing or extra key fails the build; plurals via `Intl.PluralRules`; dates via `Intl` with the active locale. No i18n library — the needs (two languages, interpolation, plurals) fit in ~150 lines and keep bundles small. The language is the account's `locale` when signed in (set at sign-up from the app's language, changeable in Settings), otherwise the device's or the one picked on the sign-in screen. API errors are translated client-side by error code. Emails and push notifications are written by the API in the recipient's `locale`. Memory books and films get translated labels and the locale for dates.
+
 ### 3.6 Auth
 
 In-house on proven primitives rather than a hosted IdP (keeps cost at €0 and user data in our DB): Argon2id password hashing (`@node-rs/argon2`), short-lived JWT access tokens (15 min, EdDSA) + opaque rotating refresh tokens stored hashed in `sessions`, reuse detection, Google Sign-In via ID-token verification (`google-auth-library`). Email via Resend or Amazon SES (Mailpit locally). Better Auth / Lucia-style libraries were considered; we may adopt Better Auth if implementation time slips, since it supports Prisma.

@@ -9,7 +9,6 @@ import {
   useWindowDimensions,
 } from 'react-native';
 
-import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
@@ -27,6 +26,7 @@ import {
   type ListScope,
   type TimelineBucket,
 } from '@/diary/diary-store';
+import { useI18n, type Locale } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay, fromDay, monthRange, today } from '@/lib/dates';
 import { usePublicConfig } from '@/lib/public-config';
@@ -38,11 +38,9 @@ type Row =
   | { key: string; kind: 'entry'; entry: DiaryEntry }
   | { key: string; kind: 'tiles'; heading?: string; buckets: TimelineBucket[] };
 
-const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-const counts = (b: TimelineBucket) =>
-  b.photoCount
-    ? `${plural(b.entryCount, 'entry').replace('entrys', 'entries')} · ${plural(b.photoCount, 'photo')}`
-    : plural(b.entryCount, 'entry').replace('entrys', 'entries');
+/** "tháng 3" → "Tháng 3" (Vietnamese month names are lowercase). */
+const capitalize = (s: string, locale: Locale) =>
+  s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
 /**
  * The memory timeline: a polaroid wall by month or year, or the day-by-day feed. Everything is
@@ -51,11 +49,14 @@ const counts = (b: TimelineBucket) =>
 export default function MemoriesScreen() {
   const films = usePublicConfig().features.memoryFilms;
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const couple = useCouple();
   const diary = useDiary();
   const { width } = useWindowDimensions();
-  const locale = user?.locale ?? 'en';
+  const counts = (b: TimelineBucket) =>
+    b.photoCount
+      ? `${t('common.count.entries', { count: b.entryCount })} · ${t('common.count.photos', { count: b.photoCount })}`
+      : t('common.count.entries', { count: b.entryCount });
   const inSpace = couple.status === 'active' || couple.status === 'waitingForKey';
 
   const [zoom, setZoom] = useState<Zoom>('month');
@@ -80,7 +81,8 @@ export default function MemoriesScreen() {
         setError(null);
       },
       (e) =>
-        !cancelled && setError(e instanceof ApiError ? e.message : 'Could not load your memories.'),
+        !cancelled &&
+        setError(e instanceof ApiError ? e.message : t('memories.timeline.loadError')),
     );
     return () => {
       cancelled = true;
@@ -105,7 +107,8 @@ export default function MemoriesScreen() {
         setError(null);
       },
       (e) =>
-        !cancelled && setError(e instanceof ApiError ? e.message : 'Could not load your memories.'),
+        !cancelled &&
+        setError(e instanceof ApiError ? e.message : t('memories.timeline.loadError')),
     );
     return () => {
       cancelled = true;
@@ -124,7 +127,7 @@ export default function MemoriesScreen() {
         done: !p.nextCursor,
       }));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load more.');
+      setError(e instanceof ApiError ? e.message : t('memories.timeline.loadMoreError'));
     } finally {
       setLoadingMore(false);
     }
@@ -134,7 +137,7 @@ export default function MemoriesScreen() {
   useEffect(() => {
     if (!query.trim()) return;
     let cancelled = false;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       diary.search(query, scope).then(
         (r) => !cancelled && setResults(r),
         () => undefined,
@@ -142,17 +145,23 @@ export default function MemoriesScreen() {
     }, 250);
     return () => {
       cancelled = true;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [query, scope, diary]);
   const searching = query.trim().length > 0;
 
   const columns = width >= 900 ? 3 : 2;
   const monthName = (period: string) =>
-    new Intl.DateTimeFormat(locale, { month: 'long' }).format(fromDay(`${period}-01`));
+    capitalize(
+      new Intl.DateTimeFormat(locale, { month: 'long' }).format(fromDay(`${period}-01`)),
+      locale,
+    );
   const monthYear = (period: string) =>
-    new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
-      fromDay(`${period}-01`),
+    capitalize(
+      new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(
+        fromDay(`${period}-01`),
+      ),
+      locale,
     );
 
   const rows: Row[] = useMemo(() => {
@@ -212,9 +221,9 @@ export default function MemoriesScreen() {
     <>
       <Segmented
         options={[
-          { value: 'day', label: 'Day' },
-          { value: 'month', label: 'Month' },
-          { value: 'year', label: 'Year' },
+          { value: 'day', label: t('memories.timeline.zoom.day') },
+          { value: 'month', label: t('memories.timeline.zoom.month') },
+          { value: 'year', label: t('memories.timeline.zoom.year') },
         ]}
         value={zoom}
         onChange={(z) => {
@@ -225,9 +234,9 @@ export default function MemoriesScreen() {
       {inSpace ? (
         <Segmented
           options={[
-            { value: 'ALL', label: 'All' },
-            { value: 'PERSONAL', label: 'Mine' },
-            { value: 'SHARED', label: 'Ours' },
+            { value: 'ALL', label: t('memories.timeline.filter.all') },
+            { value: 'PERSONAL', label: t('memories.timeline.filter.mine') },
+            { value: 'SHARED', label: t('memories.timeline.filter.ours') },
           ]}
           value={filter}
           onChange={setFilter}
@@ -242,16 +251,16 @@ export default function MemoriesScreen() {
               setQuery(q);
               if (!q.trim()) setResults(null);
             }}
-            placeholder="Search memories"
+            placeholder={t('memories.timeline.search')}
             placeholderTextColor={c.textMuted}
-            accessibilityLabel="Search memories"
+            accessibilityLabel={t('memories.timeline.search')}
             style={[styles.searchInput, { color: c.text, fontFamily: fonts.sans }]}
           />
         </View>
         <Pressable
           onPress={() => setPicking((p) => !p)}
           accessibilityRole="button"
-          accessibilityLabel="Jump to a date"
+          accessibilityLabel={t('memories.timeline.jumpA11y')}
           aria-expanded={picking}
           style={[
             styles.jump,
@@ -259,18 +268,18 @@ export default function MemoriesScreen() {
           ]}
         >
           <Text variant="label" color="primary">
-            📅 Jump
+            {t('memories.timeline.jump')}
           </Text>
         </Pressable>
         {films ? (
           <Pressable
             onPress={() => router.push('/memories/film')}
             accessibilityRole="button"
-            accessibilityLabel="Make a memory film"
+            accessibilityLabel={t('memories.timeline.filmA11y')}
             style={[styles.jump, { backgroundColor: c.surface, borderColor: c.border }]}
           >
             <Text variant="label" color="primary">
-              🎬 Film
+              {t('memories.timeline.film')}
             </Text>
           </Pressable>
         ) : null}
@@ -280,22 +289,25 @@ export default function MemoriesScreen() {
       {searching ? (
         <Text variant="caption" color="textMuted">
           {results === null
-            ? 'Searching on this device…'
-            : `${plural(results.length, 'result')} · searched on this device`}
+            ? t('memories.timeline.searching')
+            : t('memories.timeline.searched', {
+                results: t('common.count.results', { count: results.length }),
+              })}
         </Text>
       ) : null}
       {!searching && zoom === 'day' && anchor ? (
         <Notice>
           <Text>
-            From {formatDay(anchor, locale, { day: 'numeric', month: 'long', year: 'numeric' })}{' '}
-            back ·{' '}
+            {t('memories.timeline.fromDay', {
+              date: formatDay(anchor, locale, { day: 'numeric', month: 'long', year: 'numeric' }),
+            })}
             <Text
               color="primary"
               variant="bodyStrong"
               onPress={() => setAnchor(null)}
               accessibilityRole="link"
             >
-              Back to today
+              {t('memories.timeline.backToToday')}
             </Text>
           </Text>
         </Notice>
@@ -310,24 +322,24 @@ export default function MemoriesScreen() {
               onPress={() => setYearFocus(null)}
               accessibilityRole="link"
             >
-              All years
+              {t('memories.timeline.allYears')}
             </Text>
           </Text>
         </Notice>
       ) : null}
-      {loading ? <Text color="textMuted">Opening your memories…</Text> : null}
+      {loading ? <Text color="textMuted">{t('memories.keepsake.opening')}</Text> : null}
     </>
   );
 
   return (
     <ListScreen
-      title="Memories"
+      title={t('common.nav.memories')}
       subtitle={
         scope === 'SHARED'
-          ? 'Your story together, day by day'
+          ? t('memories.timeline.subtitle.shared')
           : scope === 'PERSONAL'
-            ? 'Your own story, day by day'
-            : 'Your story, day by day'
+            ? t('memories.timeline.subtitle.personal')
+            : t('memories.timeline.subtitle.all')
       }
       header={header}
       data={rows}
@@ -372,22 +384,22 @@ export default function MemoriesScreen() {
         loading || error ? null : searching ? (
           results ? (
             <Text color="textMuted" center>
-              Nothing matches “{query.trim()}”.
+              {t('memories.timeline.noMatch', { query: query.trim() })}
             </Text>
           ) : null
         ) : (
           <EmptyState
             emoji="🎞️"
-            title={anchor ? 'Nothing on or before that day' : 'Your timeline is waiting'}
+            title={
+              anchor ? t('memories.timeline.emptyBefore.title') : t('memories.timeline.empty.title')
+            }
             body={
-              anchor
-                ? 'Try a later date, or go back to today.'
-                : 'Every entry and photo you keep will gather here as a little polaroid wall.'
+              anchor ? t('memories.timeline.emptyBefore.body') : t('memories.timeline.empty.body')
             }
           >
             {anchor ? null : (
               <Button
-                label="Write today’s entry"
+                label={t('memories.timeline.empty.write')}
                 variant="secondary"
                 onPress={() => router.push('/diary/write')}
               />
@@ -401,7 +413,11 @@ export default function MemoriesScreen() {
             {loadingMore ? (
               <ActivityIndicator color={c.primary} />
             ) : (
-              <Button label="Load older memories" variant="secondary" onPress={loadMore} />
+              <Button
+                label={t('memories.timeline.loadOlder')}
+                variant="secondary"
+                onPress={loadMore}
+              />
             )}
           </View>
         ) : null
@@ -413,7 +429,7 @@ export default function MemoriesScreen() {
 /** Calendar with dots on days that have memories, plus quick year chips. */
 function JumpPicker({ scope, onPick }: { scope: ListScope; onPick: (day: string) => void }) {
   const { c } = useTheme();
-  const { user } = useAuth();
+  const { t, locale } = useI18n();
   const diary = useDiary();
   const now = new Date();
   const [cal, setCal] = useState({ y: now.getFullYear(), m: now.getMonth() });
@@ -446,7 +462,7 @@ function JumpPicker({ scope, onPick }: { scope: ListScope; onPick: (day: string)
   return (
     <Card>
       {years.length > 1 ? (
-        <View style={styles.years} accessibilityLabel="Years with memories">
+        <View style={styles.years} accessibilityLabel={t('memories.timeline.yearsA11y')}>
           {years.map((y) => {
             const active = Number(y) === cal.y;
             return (
@@ -478,12 +494,12 @@ function JumpPicker({ scope, onPick }: { scope: ListScope; onPick: (day: string)
         month={cal.m}
         selected={null}
         marked={marked}
-        locale={user?.locale}
+        locale={locale}
         onChangeMonth={(y, m) => setCal({ y, m })}
         onSelect={onPick}
       />
       <Text variant="caption" color="textMuted" center>
-        Pick a day to read from there back in time.
+        {t('memories.timeline.pickHint')}
       </Text>
     </Card>
   );

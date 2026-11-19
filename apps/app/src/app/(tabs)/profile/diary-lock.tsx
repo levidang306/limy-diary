@@ -10,15 +10,17 @@ import { Card } from '@/components/card';
 import { Notice } from '@/components/notice';
 import { RecoveryCodeCard } from '@/components/recovery-code-card';
 import { Screen } from '@/components/screen';
-import { StrengthMeter } from '@/components/strength-meter';
+import { passphraseHint, StrengthMeter } from '@/components/strength-meter';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
+import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 
 /** Diary lock settings: change passphrase, new recovery code, forget the key on this device. */
 export default function DiaryLock() {
   const { recovered } = useLocalSearchParams<{ recovered?: string }>();
   const { user } = useAuth();
+  const { t } = useI18n();
   const { changePassphrase, regenerateRecoveryCode, forgetOnThisDevice } = useKeys();
 
   const [passphrase, setPassphrase] = useState('');
@@ -38,9 +40,9 @@ export default function DiaryLock() {
 
   async function savePassphrase() {
     setPassMsg(null);
-    if (!assessment.ok) return setPassMsg({ tone: 'error', text: assessment.hint });
+    if (!assessment.ok) return setPassMsg({ tone: 'error', text: passphraseHint(assessment, t) });
     if (passphrase !== confirm)
-      return setPassMsg({ tone: 'error', text: 'The two passphrases don’t match.' });
+      return setPassMsg({ tone: 'error', text: t('settings.diaryLock.mismatch') });
     setPassBusy(true);
     try {
       await changePassphrase(passphrase);
@@ -48,12 +50,12 @@ export default function DiaryLock() {
       setConfirm('');
       setPassMsg({
         tone: 'success',
-        text: 'Diary passphrase changed. Use the new one on your next device.',
+        text: t('settings.diaryLock.changed'),
       });
     } catch (e) {
       setPassMsg({
         tone: 'error',
-        text: e instanceof ApiError ? e.message : 'Could not change the passphrase.',
+        text: e instanceof ApiError ? e.message : t('settings.diaryLock.changeError'),
       });
     } finally {
       setPassBusy(false);
@@ -74,12 +76,12 @@ export default function DiaryLock() {
       setCode(null);
       setCodeMsg({
         tone: 'success',
-        text: 'New recovery code saved. The old one no longer works.',
+        text: t('settings.diaryLock.recoverySaved'),
       });
     } catch (e) {
       setCodeMsg({
         tone: 'error',
-        text: e instanceof ApiError ? e.message : 'Could not save the new code.',
+        text: e instanceof ApiError ? e.message : t('settings.diaryLock.recoveryError'),
       });
     } finally {
       setCodeBusy(false);
@@ -87,25 +89,15 @@ export default function DiaryLock() {
   }
 
   return (
-    <Screen
-      title="Diary lock"
-      subtitle="Your diary is end-to-end encrypted. These keys never leave your devices unencrypted."
-    >
-      {recovered ? (
-        <Notice tone="success">
-          Unlocked with your recovery code. If you’ve forgotten your passphrase, choose a new one
-          below.
-        </Notice>
-      ) : null}
+    <Screen title={t('settings.diaryLock.title')} subtitle={t('settings.diaryLock.subtitle')}>
+      {recovered ? <Notice tone="success">{t('settings.diaryLock.recovered')}</Notice> : null}
 
       <Card>
-        <Text variant="heading">Change diary passphrase</Text>
-        <Text color="textMuted">
-          Needed when you sign in on a new device. Your entries don’t need to be re-encrypted.
-        </Text>
+        <Text variant="heading">{t('settings.diaryLock.changeHeading')}</Text>
+        <Text color="textMuted">{t('settings.diaryLock.changeBody')}</Text>
         {passMsg ? <Notice tone={passMsg.tone}>{passMsg.text}</Notice> : null}
         <TextField
-          label="New passphrase"
+          label={t('settings.diaryLock.newPassphrase')}
           value={passphrase}
           onChangeText={setPassphrase}
           secure
@@ -113,14 +105,14 @@ export default function DiaryLock() {
         />
         <StrengthMeter assessment={assessment} empty={passphrase.length === 0} />
         <TextField
-          label="Type it again"
+          label={t('settings.diaryLock.typeAgain')}
           value={confirm}
           onChangeText={setConfirm}
           secure
           autoComplete="new-password"
         />
         <Button
-          label="Change passphrase"
+          label={t('settings.diaryLock.changeButton')}
           onPress={savePassphrase}
           loading={passBusy}
           disabled={!passphrase || !confirm}
@@ -128,35 +120,56 @@ export default function DiaryLock() {
       </Card>
 
       <Card>
-        <Text variant="heading">Recovery code</Text>
-        <Text color="textMuted">
-          Lost it, or think someone else has seen it? Make a new one — the old one stops working.
-        </Text>
+        <Text variant="heading">{t('settings.diaryLock.recoveryHeading')}</Text>
+        <Text color="textMuted">{t('settings.diaryLock.recoveryBody')}</Text>
         {codeMsg ? <Notice tone={codeMsg.tone}>{codeMsg.text}</Notice> : null}
         {code ? (
           <>
             <RecoveryCodeCard code={code.recoveryCode} />
             {codeSaved ? (
-              <Button label="Use this new code" onPress={commitCode} loading={codeBusy} />
+              <Button
+                label={t('settings.diaryLock.useNewCode')}
+                onPress={commitCode}
+                loading={codeBusy}
+              />
             ) : (
-              <Button label="I’ve saved it" onPress={() => setCodeSaved(true)} />
+              <Button label={t('settings.diaryLock.savedIt')} onPress={() => setCodeSaved(true)} />
             )}
-            <Button label="Cancel" variant="secondary" onPress={() => setCode(null)} />
+            <Button
+              label={t('common.actions.cancel')}
+              variant="secondary"
+              onPress={() => setCode(null)}
+            />
           </>
         ) : (
-          <Button label="Create a new recovery code" variant="secondary" onPress={newCode} />
+          <Button
+            label={t('settings.diaryLock.createCode')}
+            variant="secondary"
+            onPress={newCode}
+          />
         )}
       </Card>
 
       <Card muted>
         <Text variant="heading">
-          {Platform.OS === 'web' ? 'Lock this browser' : 'Lock this device'}
+          {t(
+            Platform.OS === 'web'
+              ? 'settings.diaryLock.lockBrowserHeading'
+              : 'settings.diaryLock.lockDeviceHeading',
+          )}
         </Text>
         <Text color="textMuted">
-          Removes the diary key from this {Platform.OS === 'web' ? 'browser' : 'device'}. You’ll
-          need your passphrase to open the diary here again. Signing out does this automatically.
+          {t(
+            Platform.OS === 'web'
+              ? 'settings.diaryLock.lockBrowserBody'
+              : 'settings.diaryLock.lockDeviceBody',
+          )}
         </Text>
-        <Button label="Lock now" variant="secondary" onPress={forgetOnThisDevice} />
+        <Button
+          label={t('settings.diaryLock.lockNow')}
+          variant="secondary"
+          onPress={forgetOnThisDevice}
+        />
       </Card>
     </Screen>
   );
