@@ -68,6 +68,23 @@ export const envSchema = z.object({
   /** Optional Expo access token (enhanced push security). */
   EXPO_ACCESS_TOKEN: z.string().optional(),
 
+  /** Public URL of the admin dashboard; used to build enrolment links. */
+  ADMIN_URL: z.url().default('http://localhost:5173'),
+  /**
+   * 32-byte key (base64) sealing admin TOTP secrets and keying audit-log IP hashes. Required in
+   * production; development falls back to a fixed, publicly known key.
+   */
+  ADMIN_TOTP_ENC_KEY: z
+    .string()
+    .optional()
+    .refine(
+      (v) => v === undefined || Buffer.from(v, 'base64').length === 32,
+      'must be 32 bytes, base64',
+    ),
+  /** Admin sessions end after this much inactivity, and at the latest after ADMIN_SESSION_MAX_HOURS. */
+  ADMIN_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
+  ADMIN_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
+
   /** Reject passwords found in public breaches (HIBP k-anonymity range API; fails open). */
   PASSWORD_BREACH_CHECK: bool(true),
 });
@@ -93,6 +110,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (!env.APP_URL.startsWith('https://')) problems.push('APP_URL: must be https in production');
     if (env.S3_ACCESS_KEY_ID === 'limy_dev_access_key')
       problems.push('S3_ACCESS_KEY_ID: set real credentials in production');
+    if (!env.ADMIN_TOTP_ENC_KEY) problems.push('ADMIN_TOTP_ENC_KEY: required in production');
+    if (!env.ADMIN_URL.startsWith('https://'))
+      problems.push('ADMIN_URL: must be https in production');
     if (env.S3_SETUP_BUCKET)
       problems.push('S3_SETUP_BUCKET: configure the production bucket out of band');
   }

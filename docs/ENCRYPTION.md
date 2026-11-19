@@ -197,7 +197,7 @@ Everything else — text, mood, titles, comments, photos, photo dimensions, capt
 
 ## 8. What admins can see
 
-Admins see only §7 metadata through the admin API. There is no admin endpoint that returns ciphertext blobs, and even if there were, it would be useless without user keys. Abuse reports can contain content only if the **reporter** voluntarily attaches decrypted text/photos (explicit consent screen).
+Admins see only §7 metadata through the admin API. There is no admin endpoint that returns ciphertext blobs, and even if there were, it would be useless without user keys. This is enforced, not just intended (M9): admin responses are serialised through contract schemas, a contract test rejects content- or key-like field names in them, and an e2e test plants recognisable ciphertext, wrapped keys and storage object keys and checks that no admin endpoint returns them. Couple spaces are shown as membership and counts; their encrypted profile (name, start date) is never sent. Abuse reports can contain content only if the **reporter** voluntarily attaches decrypted text/photos (explicit consent screen).
 
 ## 9. Honest limitations & claims policy
 

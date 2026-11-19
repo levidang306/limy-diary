@@ -4,6 +4,7 @@ import {
   CreateBucketCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   HeadObjectCommand,
   PutBucketCorsCommand,
   PutObjectCommand,
@@ -93,6 +94,16 @@ export class StorageService implements OnModuleInit {
     return getSignedUrl(this.signer, new GetObjectCommand({ Bucket: this.bucket, Key: key }), {
       expiresIn: GET_URL_TTL_S,
     });
+  }
+
+  /** Is the bucket reachable? (admin System page) */
+  async ping(): Promise<boolean> {
+    try {
+      await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Size of an uploaded object, or null if it doesn't exist (yet). */

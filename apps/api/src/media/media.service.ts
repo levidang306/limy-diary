@@ -10,6 +10,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ENV, type Env } from '../config/env.js';
 import { Errors } from '../common/errors.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { AppConfigService } from '../app-config/app-config.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GET_URL_TTL_S, PUT_URL_TTL_S, StorageService } from './storage.service.js';
 
@@ -25,6 +26,7 @@ export class MediaService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly config: AppConfigService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -35,7 +37,7 @@ export class MediaService {
     });
     return {
       usedBytes: (agg._sum.byteSize ?? 0) + (agg._sum.thumbSize ?? 0),
-      quotaBytes: this.env.STORAGE_QUOTA_BYTES,
+      quotaBytes: await this.config.quotaBytes(),
     };
   }
 

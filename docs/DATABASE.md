@@ -229,40 +229,56 @@ model Comment {
 }
 
 model Report {
-  id           String       @id @db.Uuid
-  reporterId   String       @db.Uuid
-  targetType   String       // USER | COUPLE | ENTRY | COMMENT | APP
-  targetId     String?      @db.Uuid
-  reason       String       // enum list in contracts
-  details      String?      @db.VarChar(2000)  // user-supplied, consented plaintext
-  status       ReportStatus @default(OPEN)
-  handledById  String?      @db.Uuid
-  createdAt    DateTime     @default(now())
-  resolvedAt   DateTime?
+  id          String       @id @default(uuid(7)) @db.Uuid
+  reporterId  String       @db.Uuid
+  targetType  String       // APP | PARTNER (CHECK constraint)
+  targetId    String?      @db.Uuid   // the reporter's partner, resolved server-side
+  reason      String       // BUG | ACCOUNT | SAFETY | PRIVACY | OTHER (CHECK constraint)
+  details     String       @db.VarChar(2000)  // user-written, sent knowingly as plaintext
+  status      ReportStatus @default(OPEN)
+  adminNote   String?      @db.VarChar(1000)
+  handledById String?      @db.Uuid
+  createdAt   DateTime     @default(now())
+  resolvedAt  DateTime?
 }
 
 model AdminUser {
-  id           String    @id @db.Uuid
-  email        String    @unique @db.Citext
-  passwordHash String
-  totpSecret   Bytes     // encrypted with server-side KMS/env key (this is NOT user data)
-  role         AdminRole
-  disabledAt   DateTime?
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
+  id              String    @id @default(uuid(7)) @db.Uuid
+  email           String    @unique @db.Citext
+  displayName     String    @db.VarChar(50)
+  passwordHash    String?   // null until enrolment is finished
+  totpSecret      Bytes?    // AES-256-GCM with ADMIN_TOTP_ENC_KEY (server secret, NOT user data)
+  totpLastStep    Int?      // last accepted TOTP step (no code reuse)
+  role            AdminRole
+  enrollTokenHash String?   @unique   // one-time invite/reset link, 72 h
+  enrollExpiresAt DateTime?
+  disabledAt      DateTime?
+  lastLoginAt     DateTime?
+  createdById     String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+}
+
+model AdminSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  adminId    String    @db.Uuid
+  tokenHash  String    @unique   // SHA-256 of the HttpOnly cookie token
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())   // 30 min idle timeout
+  expiresAt  DateTime                     // 12 h absolute
+  revokedAt  DateTime?
 }
 
 model AdminAuditLog {
   id         BigInt   @id @default(autoincrement())
   adminId    String   @db.Uuid
-  action     String   // e.g. user.suspend, config.update
+  action     String   // e.g. user.suspend, config.update, admin.login_failed
   targetType String?
   targetId   String?
-  metadata   Json?    // never contains secrets or content
-  ipHash     String?
+  metadata   Json?    // reasons, before/after values — never secrets or content
+  ipHash     String?  // HMAC of the IP
   createdAt  DateTime @default(now())
   @@index([adminId, createdAt])
-  // DB grants: app role has INSERT/SELECT only (no UPDATE/DELETE)
+  // Append-only: a trigger rejects UPDATE and DELETE
 }
 
 model AppConfig {
@@ -273,7 +289,7 @@ model AppConfig {
 }
 ```
 
-Raw-SQL additions in migrations: `citext` extension, `CHECK ((scope = 'SHARED') = ("coupleSpaceId" IS NOT NULL))`, partial unique index for one active membership, `REVOKE UPDATE, DELETE ON "AdminAuditLog"`.
+Raw-SQL additions in migrations: `citext` extension, `CHECK ((scope = 'SHARED') = ("coupleSpaceId" IS NOT NULL))`, partial unique index for one active membership, append-only trigger on `"AdminAuditLog"` (rejects UPDATE/DELETE for any role), CHECKs on `Report.targetType`/`reason`.
 
 ## 3. Permission model
 
@@ -295,7 +311,7 @@ Raw-SQL additions in migrations: `citext` extension, `CHECK ((scope = 'SHARED') 
 | Read audit log                                               |      ✓      |    –    |          –          |
 | **Read diary content / ciphertext / key blobs**              |    **✗**    |  **✗**  |        **✗**        |
 
-Every admin mutation writes an `AdminAuditLog` row in the same transaction.
+Every admin mutation writes an `AdminAuditLog` row in the same transaction (enforced by `apps/api/test/admin.e2e-spec.ts`, which lists every non-GET admin route). `User.deletionRequestedAt` records when deletion was scheduled; the purge job arrives with account deletion in M10.
 
 ### 3.2 User-level rules (enforced in `AccessPolicy`, tested in an IDOR matrix)
 

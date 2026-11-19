@@ -44,18 +44,20 @@ enum Platform {
 }
 
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  email           String     @unique @db.Citext
-  emailVerifiedAt DateTime?
+  id                  String     @id @default(uuid(7)) @db.Uuid
+  email               String     @unique @db.Citext
+  emailVerifiedAt     DateTime?
   /// Argon2id hash; null for Google-only accounts.
-  passwordHash    String?
-  displayName     String     @db.VarChar(50)
-  locale          String     @default("en") @db.VarChar(8)
-  timezone        String     @default("UTC") @db.VarChar(64)
-  status          UserStatus @default(ACTIVE)
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
-  deletedAt       DateTime?
+  passwordHash        String?
+  displayName         String     @db.VarChar(50)
+  locale              String     @default("en") @db.VarChar(8)
+  timezone            String     @default("UTC") @db.VarChar(64)
+  status              UserStatus @default(ACTIVE)
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+  deletedAt           DateTime?
+  /// Set when deletion is scheduled (by the person or an admin); the purge job runs after a grace period.
+  deletionRequestedAt DateTime?
 
   oauthAccounts OAuthAccount[]
   sessions      Session[]
@@ -65,6 +67,8 @@ model User {
   media         Media[]
   memberships   CoupleMember[]
   pushDevices   PushDevice[]
+  reportsFiled  Report[]       @relation("ReportReporter")
+  reportsAbout  Report[]       @relation("ReportTarget")
 }
 
 model OAuthAccount {
@@ -331,4 +335,100 @@ model PushDevice {
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+// ---- Reports & admin (M9) --------------------------------------------------------------
+// Admins are a separate realm: own table, sessions and cookie. They only ever see metadata.
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+/// "Report a problem". `details` is plaintext the reporter chose to send (the app says so).
+model Report {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  reporterId  String       @db.Uuid
+  /// APP | PARTNER
+  targetType  String       @db.VarChar(16)
+  targetId    String?      @db.Uuid
+  reason      String       @db.VarChar(16)
+  details     String       @db.VarChar(2000)
+  status      ReportStatus @default(OPEN)
+  adminNote   String?      @db.VarChar(1000)
+  handledById String?      @db.Uuid
+  createdAt   DateTime     @default(now())
+  resolvedAt  DateTime?
+  reporter    User         @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  target      User?        @relation("ReportTarget", fields: [targetId], references: [id], onDelete: SetNull)
+  handledBy   AdminUser?   @relation(fields: [handledById], references: [id])
+
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([targetId])
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  SUPPORT
+  ANALYST
+}
+
+model AdminUser {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  email           String          @unique @db.Citext
+  displayName     String          @db.VarChar(50)
+  /// Argon2id; null until enrolment is finished.
+  passwordHash    String?
+  /// TOTP secret sealed with ADMIN_TOTP_ENC_KEY (AES-256-GCM). Server-side secret, not user data.
+  totpSecret      Bytes?
+  /// Last accepted TOTP time step (a code can't be used twice).
+  totpLastStep    Int?
+  role            AdminRole
+  /// SHA-256 of the one-time enrolment token (invite or reset); cleared when used.
+  enrollTokenHash String?         @unique
+  enrollExpiresAt DateTime?
+  disabledAt      DateTime?
+  lastLoginAt     DateTime?
+  createdById     String?         @db.Uuid
+  createdAt       DateTime        @default(now())
+  sessions        AdminSession[]
+  auditLog        AdminAuditLog[]
+  handledReports  Report[]
+}
+
+model AdminSession {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  adminId    String    @db.Uuid
+  /// SHA-256 of the opaque session token in the HttpOnly cookie.
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime  @default(now())
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  admin      AdminUser @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+}
+
+/// Append-only (a trigger rejects UPDATE and DELETE). Written in the same transaction as the change.
+model AdminAuditLog {
+  id         BigInt    @id @default(autoincrement())
+  adminId    String    @db.Uuid
+  /// e.g. user.suspend, config.update
+  action     String    @db.VarChar(64)
+  targetType String?   @db.VarChar(32)
+  targetId   String?   @db.VarChar(64)
+  /// Never contains secrets or diary content.
+  metadata   Json?
+  /// HMAC of the client IP (correlation without storing the address).
+  ipHash     String?   @db.VarChar(32)
+  createdAt  DateTime  @default(now())
+  admin      AdminUser @relation(fields: [adminId], references: [id])
+
+  @@index([adminId, createdAt])
+  @@index([targetId])
+  @@index([createdAt])
 }

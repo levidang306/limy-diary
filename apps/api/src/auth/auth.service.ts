@@ -1,6 +1,7 @@
 import type { AuthResponse, Device, User as UserDto } from '@limy/contracts';
 import { Inject, Injectable } from '@nestjs/common';
 
+import { AppConfigService } from '../app-config/app-config.service.js';
 import { ENV, type Env } from '../config/env.js';
 import { Errors } from '../common/errors.js';
 import { randomToken, sha256 } from '../common/secure-random.js';
@@ -61,6 +62,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly google: GoogleVerifier,
     private readonly limiter: LoginLimiter,
+    private readonly config: AppConfigService,
     @Inject(ENV) private readonly env: Env,
   ) {}
 
@@ -72,6 +74,7 @@ export class AuthService {
     displayName: string;
     device: Device;
   }): Promise<AuthResult> {
+    if (!(await this.config.get('signups.enabled'))) throw Errors.signupsClosed();
     await this.assertPasswordAllowed(input.password);
     const existing = await this.prisma.user.findUnique({
       where: { email: input.email },
@@ -152,6 +155,7 @@ export class AuthService {
       return this.startActiveSession(user, input.device);
     }
 
+    if (!(await this.config.get('signups.enabled'))) throw Errors.signupsClosed();
     const user = await this.prisma.user.create({
       data: {
         email: identity.email,

@@ -30,6 +30,16 @@ _Implemented in M1 (`apps/api/src/auth`), covered by `apps/api/test/auth.e2e-spe
 - **IDOR test matrix** (automated): for every endpoint, three users — owner, partner, stranger in another couple — and assertions for each verb. Runs in CI against a real Postgres (Testcontainers). New endpoints fail CI if not registered in the matrix.
 - Optional defense-in-depth (post-MVP): Postgres Row-Level Security with `SET LOCAL app.user_id` per transaction.
 
+### 3.1 Admin realm (implemented in M9, `apps/api/src/admin`)
+
+- **Separate accounts and sessions.** `AdminUser`/`AdminSession` tables; an opaque 256-bit session token in an HttpOnly, `SameSite=Strict`, `Path=/v1/admin` cookie (hash stored), 30 min idle and 12 h absolute timeouts, checked on every request. User access tokens are ignored on admin routes and the admin cookie on user routes (both directions tested).
+- **CSRF:** every admin request must send `X-Limy-Client: admin`, which forces a CORS preflight that only allow-listed origins pass. The dashboard has no token in JavaScript-readable storage.
+- **Login:** Argon2id password (≥ 12 characters, breach-checked) + RFC 6238 TOTP (SHA-1, 30 s, ±1 step); a code is spent on use (no replay, race-safe). One generic error for every failure, per-account lockout (5 / 15 min) plus 5 logins/min per IP; failures for real admin accounts are audited with the failing factor.
+- **Enrolment, not shared secrets.** Admins are invited (or reset) with a one-time link valid 72 h; the person scans their own authenticator QR and sets their own password. The first admin comes from a server-side CLI (`admin:create`). TOTP secrets are sealed at rest with AES-256-GCM under `ADMIN_TOTP_ENC_KEY` (HKDF-separated from the audit-IP key).
+- **RBAC, fail closed:** each handler declares a capability from `ADMIN_CAPABILITIES` (contracts); the global admin guard refuses handlers without one and treats every `/v1/admin` path as admin realm even if a controller forgot the decorator. Role changes and disabling end the admin's sessions; you can't change yourself and the last active super admin can't be removed.
+- **Audit:** every admin mutation (and login/logout/enrolment) writes an `AdminAuditLog` row in the same transaction; a database trigger rejects `UPDATE`/`DELETE` on that table. IPs are stored as keyed hashes. An e2e test enumerates every non-GET admin route and fails if one isn't exercised and audited.
+- **Data minimisation:** admin responses are parsed through contract schemas (undeclared fields are stripped); a contract test rejects content/key-like field names and an e2e test scans real responses for stored ciphertext, wrapped keys and object keys.
+
 ## 4. OWASP Top 10 mapping
 
 | Risk                       | Mitigation                                                                                                         |

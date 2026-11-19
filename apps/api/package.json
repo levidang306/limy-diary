@@ -19,7 +19,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
-    "keys:jwt": "node scripts/gen-jwt-key.mjs"
+    "keys:jwt": "node scripts/gen-jwt-key.mjs",
+    "admin:create": "node dist/admin/cli.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1167.0",

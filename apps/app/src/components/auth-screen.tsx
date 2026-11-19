@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { radii, shadows, spacing, useTheme } from '@/theme';
 
+import { MaintenanceNotice } from './maintenance-notice';
 import { Text } from './text';
 
 /** Centered, card-style layout for sign-in flows: works on phones and as a calm card on desktop web. */
@@ -42,7 +43,10 @@ export function AuthScreen({
               {title}
             </Text>
             {subtitle ? <Text color="textMuted">{subtitle}</Text> : null}
-            <View style={{ gap: spacing.lg, marginTop: spacing.lg }}>{children}</View>
+            <View style={{ gap: spacing.lg, marginTop: spacing.lg }}>
+              <MaintenanceNotice />
+              {children}
+            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

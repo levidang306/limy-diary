@@ -1,6 +1,7 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 
+import { isAdminRoute } from '../admin/admin.guard.js';
 import { Errors } from '../common/errors.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type AuthedRequest, IS_PUBLIC } from './actor.js';
@@ -22,6 +23,8 @@ export class AuthGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]))
       return true;
+    // Admin realm: AdminGuard decides. A user token never authorises anything there.
+    if (isAdminRoute(this.reflector, ctx)) return true;
 
     const req = ctx.switchToHttp().getRequest<AuthedRequest>();
     const header = req.headers.authorization;

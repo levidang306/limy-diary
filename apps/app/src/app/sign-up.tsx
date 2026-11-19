@@ -9,6 +9,7 @@ import { Notice } from '@/components/notice';
 import { Text } from '@/components/text';
 import { TextField, type TextFieldHandle } from '@/components/text-field';
 import { ApiError } from '@/lib/api';
+import { usePublicConfig } from '@/lib/public-config';
 
 export default function SignUp() {
   const { signUp } = useAuth();
@@ -33,6 +34,7 @@ export default function SignUp() {
     }
   }
 
+  const { signupsOpen } = usePublicConfig();
   const apiError = error instanceof ApiError ? error : null;
   const formMessage =
     typeof error === 'string' ? error : apiError && !apiError.details ? apiError.message : null;
@@ -42,6 +44,9 @@ export default function SignUp() {
       title="Create your account"
       subtitle="It takes a minute. Your partner can join later."
     >
+      {!signupsOpen && !formMessage ? (
+        <Notice>Limy isn’t taking new sign-ups right now. Please check back soon.</Notice>
+      ) : null}
       {formMessage ? <Notice tone="error">{formMessage}</Notice> : null}
       <TextField
         label="Your name"

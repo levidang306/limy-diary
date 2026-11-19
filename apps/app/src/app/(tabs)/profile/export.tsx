@@ -15,6 +15,7 @@ import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
 import { ApiError } from '@/lib/api';
 import { KIND_TITLES, makeMemoryBook, type BookStage, type MadeBook } from '@/lib/memory-book';
+import { usePublicConfig } from '@/lib/public-config';
 import { clearSavedPdfs, savePdf } from '@/lib/save-file';
 import { radii, spacing, useTheme } from '@/theme';
 
@@ -25,6 +26,7 @@ export default function ExportScreen() {
   const couple = useCouple();
   const diary = useDiary();
   const locale = user?.locale ?? 'en';
+  const films = usePublicConfig().features.memoryFilms;
   const [includePhotos, setIncludePhotos] = useState(true);
   const {
     kind: effectiveKind,
@@ -232,11 +234,13 @@ export default function ExportScreen() {
         disabled={busy || !period || estimate?.entries === 0}
         loading={busy}
       />
-      <Pressable onPress={() => router.push('/memories/film')} accessibilityRole="link">
-        <Text color="primary" center>
-          Or make a memory film 🎬
-        </Text>
-      </Pressable>
+      {films ? (
+        <Pressable onPress={() => router.push('/memories/film')} accessibilityRole="link">
+          <Text color="primary" center>
+            Or make a memory film 🎬
+          </Text>
+        </Pressable>
+      ) : null}
     </Screen>
   );
 }

@@ -2,7 +2,7 @@
 
 Limy is a private, end-to-end encrypted diary for couples: each partner keeps a personal diary, both share memories and photos in a common space, browse their timeline, and turn their journey into a PDF memory book.
 
-**Status:** Milestones 0–8 done (foundation, accounts, encryption keys, personal diary, encrypted photos, couple space, shared diary, memory timeline, PDF memory books, memory films on the web). Next: Milestone 9 — admin dashboard.
+**Status:** Milestones 0–9 done (foundation, accounts, encryption keys, personal diary, encrypted photos, couple space, shared diary, memory timeline, PDF memory books, memory films on the web, admin dashboard). Next: Milestone 10 — hardening & beta launch.
 
 ## Platforms
 
@@ -58,6 +58,8 @@ Run each in its own terminal:
 pnpm --filter @limy/api dev                  # builds shared packages + Prisma client first · :4000 · emails :8025
 pnpm --filter @limy/app exec expo start      # press w for web (http://localhost:8081), i / a for simulators
 pnpm --filter @limy/admin dev                # http://localhost:5173
+# First admin (prints a one-time enrolment link: password + authenticator app):
+pnpm --filter @limy/api build && pnpm --filter @limy/api admin:create --email you@example.com --name "Your Name"
 ```
 
 The app uses a native module (`react-native-libsodium`), so on iOS/Android it needs a development build (`npx expo run:ios` / `run:android`, or `eas build --profile development`) — Expo Go will not work.

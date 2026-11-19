@@ -10,6 +10,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 
 import { HttpExceptionFilter } from './common/http-exception.filter.js';
+import { countRequests } from './common/metrics.js';
 import { ENV, type Env, trustProxySetting } from './config/env.js';
 
 /** Shared HTTP setup for main.ts and e2e tests, so tests exercise the real configuration. */
@@ -19,6 +20,7 @@ export function configureApp(app: INestApplication): INestApplication {
   express.useLogger(app.get(Logger));
   express.set('trust proxy', trustProxySetting(env.TRUST_PROXY));
   app.setGlobalPrefix('v1', { exclude: [{ path: '/', method: RequestMethod.GET }] });
+  app.use(countRequests);
   app.use(helmet());
   app.use(cookieParser());
   app.enableCors({

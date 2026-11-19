@@ -130,6 +130,31 @@ export const Errors = {
       'REWRAP_INCOMPLETE',
       'Shared memories changed while renewing the key. Please try again',
     ),
+  signupsClosed: () =>
+    new ApiError(
+      HttpStatus.FORBIDDEN,
+      'SIGNUPS_CLOSED',
+      'Limy isn’t taking new sign-ups right now. Please try again later',
+    ),
+  invalidAdminLogin: () =>
+    new ApiError(
+      HttpStatus.UNAUTHORIZED,
+      'INVALID_CREDENTIALS',
+      'Email, password or code is incorrect',
+    ),
+  invalidTotp: () =>
+    new ApiError(
+      HttpStatus.UNPROCESSABLE_ENTITY,
+      'INVALID_CODE',
+      'That code isn’t right. Try the next one',
+    ),
+  adminForbidden: () =>
+    new ApiError(HttpStatus.FORBIDDEN, 'ADMIN_FORBIDDEN', 'Your role can’t do this'),
+  invalidState: (message: string) => new ApiError(HttpStatus.CONFLICT, 'INVALID_STATE', message),
+  invalidConfig: (message: string) =>
+    new ApiError(HttpStatus.UNPROCESSABLE_ENTITY, 'INVALID_CONFIG', message),
+  adminExists: () =>
+    new ApiError(HttpStatus.CONFLICT, 'ADMIN_EXISTS', 'An admin with this email already exists'),
   missingClientHeader: () =>
     new ApiError(HttpStatus.FORBIDDEN, 'MISSING_CLIENT_HEADER', 'Missing client header'),
 };

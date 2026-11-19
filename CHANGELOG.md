@@ -4,6 +4,16 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 9 (admin dashboard)
+
+- API admin realm (`/v1/admin`): separate admin accounts and HttpOnly session cookie (30 min idle / 12 h), password + TOTP login with one-time codes and per-account lockout, invite/reset by one-time enrolment link, `admin:create` CLI for the first admin, TOTP secrets sealed with `ADMIN_TOTP_ENC_KEY`. Role-based access (Super admin / Support / Analyst) that fails closed.
+- People (search, metadata, devices, counts, admin history), suspend / reactivate / schedule deletion with a required reason; couples (members, counts, key state); reports queue; overview, storage and system pages; config flags (sign-ups open, photo quota, app notice, memory films); audit log; admin accounts.
+- Append-only audit log (database trigger) written in the same transaction as each change; IPs stored as keyed hashes.
+- `GET /config` (public) and `POST /reports`; sign-ups can be closed (`SIGNUPS_CLOSED`) and the photo quota changed without a deploy.
+- Guarantees as tests: a contract test for content/key-like fields in admin responses, an e2e scan of real admin responses for planted ciphertext and key blobs, the RBAC matrix on every route, and a check that every admin mutation route is audited. 13 new e2e tests, 4 TOTP unit tests (RFC 6238 vectors).
+- Admin dashboard (`apps/admin`): sign-in with authenticator code, QR enrolment, sidebar per role, charts with hover and table view.
+- App: Settings → Report a problem (says plainly that what you write is sent unencrypted; safety reports can be about your partner without telling them), the team's notice on every screen, sign-ups-closed notice, films hidden when switched off.
+
 ### Added — Memory films (after Milestone 8)
 
 - `@limy/film`: romantic memory videos made in the browser — seeded storyboard (opening, chapters when they fit, photos with Ken Burns moves and captions, quotes, closing), Canvas 2D renderer with warm grade, bokeh, light leaks, vignette and grain; two looks (Warm film, Polaroid) and three shapes (9:16, 1:1, 16:9); a piano/pad score composed and rendered on the device; MP4 (H.264 + AAC) or WebM (VP9 + Opus) via WebCodecs (mediabunny). 11 unit tests for storyboard, score and text.

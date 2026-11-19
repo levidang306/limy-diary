@@ -64,3 +64,6 @@ export * from './media.js';
 export * from './couples.js';
 export * from './push.js';
 export * from './timeline.js';
+export * from './config.js';
+export * from './reports.js';
+export * from './admin.js';

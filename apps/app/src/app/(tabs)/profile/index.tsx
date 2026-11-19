@@ -99,6 +99,11 @@ export default function ProfileScreen() {
         {user.hasPassword ? (
           <Row title="Change password" detail="Your login password" href="/profile/password" />
         ) : null}
+        <Row
+          title="Report a problem"
+          detail="Tell the Limy team about a bug, your account or your safety"
+          href="/profile/report"
+        />
       </Card>
       {LABS_ENABLED ? (
         <Card muted style={{ paddingVertical: spacing.xs }}>

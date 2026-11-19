@@ -4,7 +4,7 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 
 ## Conventions
 
-- Auth: `Authorization: Bearer <accessToken>` (JWT, 15 min, `aud=limy-app`). Admin API uses `aud=limy-admin` and is mounted at `/v1/admin/*`; user tokens are rejected there and vice-versa.
+- Auth: `Authorization: Bearer <accessToken>` (JWT, 15 min, `aud=limy-app`). The admin API (`/v1/admin/*`) is a separate realm: an opaque admin session in the `limy_admin` HttpOnly cookie plus `X-Limy-Client: admin` on every request. User tokens are ignored there, and the admin cookie means nothing on user routes.
 - Refresh: native clients send the refresh token in the body; web gets an `HttpOnly; Secure; SameSite=Strict` cookie (`limy_rt`, path `/v1/auth`) and must send the `X-Limy-Client` header on cookie-authenticated calls (forces a CORS preflight — CSRF defence).
 - Every request is checked against its session row, so sign-out, device revocation and suspension take effect immediately.
 - Emailed links carry their single-use token in the URL fragment (`/reset-password#token=…`), never in a query string.
@@ -128,28 +128,44 @@ Push notifications are content-free: `"<name> shared a new memory 💌"` (a shar
 
 ## Reports
 
-| POST | `/reports` | `{targetType, targetId?, reason, details?}` (details = consented plaintext) |
-| ---- | ---------- | --------------------------------------------------------------------------- |
+| POST | `/reports` | `{targetType: APP\|PARTNER, reason: BUG\|ACCOUNT\|SAFETY\|PRIVACY\|OTHER, details}` → `{id, createdAt}`; 5/hour |
+| ---- | ---------- | --------------------------------------------------------------------------------------------------------------- |
+
+`details` is plaintext the reporter typed after being told it goes to the Limy team; nothing from the diary is attached. `PARTNER` reports are about the reporter's **current** partner, resolved by the server (clients can't name a target); 404 `NO_COUPLE` without one.
+
+## Config
+
+| GET | `/config` | public · `{signupsOpen, maintenanceMessage, features: {memoryFilms}}` (cached 60 s) |
+| --- | --------- | ----------------------------------------------------------------------------------- |
+
+Values are managed in the admin dashboard (`/admin/config`). `signups.enabled=false` makes signup (incl. new Google accounts) return 403 `SIGNUPS_CLOSED`; `storage.quotaBytes` overrides `STORAGE_QUOTA_BYTES`.
 
 ## Health
 
 `GET /health/live`, `GET /health/ready` (DB + R2 reachable), `GET /version`.
 
-## Admin API (`/v1/admin`, separate auth realm, all mutations audited)
+## Admin API (`/v1/admin`, separate realm, every mutation audited)
 
-| POST    | `/admin/auth/login`                           | `{email, password, totp}`                                           |
-| ------- | --------------------------------------------- | ------------------------------------------------------------------- |
-| GET     | `/admin/users`                                | search by email/id, filter status; returns metadata only            |
-| GET     | `/admin/users/:id`                            | metadata, sessions count, storage, entry counts by scope, couple id |
-| POST    | `/admin/users/:id/suspend` / `/reactivate`    | `{reason}`                                                          |
-| DELETE  | `/admin/users/:id`                            | SUPER_ADMIN; schedules deletion                                     |
-| GET     | `/admin/couples/:id`                          | members, created, counts                                            |
-| GET     | `/admin/reports` · PATCH `/admin/reports/:id` | triage                                                              |
-| GET     | `/admin/stats/overview`                       | signups, DAU/WAU/MAU, entries/day, couples formed, storage totals   |
-| GET     | `/admin/stats/storage`                        | top users by bytes, growth                                          |
-| GET     | `/admin/system`                               | version, uptime, DB size, error rate (from logs/Sentry API)         |
-| GET/PUT | `/admin/config/:key`                          | feature flags, quotas, min app version                              |
-| GET     | `/admin/audit-log`                            | SUPER_ADMIN                                                         |
-| CRUD    | `/admin/admins`                               | SUPER_ADMIN                                                         |
+Every request needs `X-Limy-Client: admin` (forces a CORS preflight, so only the allow-listed dashboard origin can use the cookie). Sessions: opaque token in `limy_admin` (HttpOnly, SameSite=Strict, `Path=/v1/admin`), 30 min idle / 12 h absolute, checked against the database on every request. Every handler declares the capability it needs (DATABASE §3.1); a handler without one is refused for everyone, and any route under `/v1/admin` is in the admin realm even without the decorator.
 
-No admin route returns `ciphertext`, `wrapped*`, `kdf*`, `profileCipher` or comment bodies. A contract test asserts this by scanning admin response schemas for forbidden field names.
+| Method   | Path                                                                         | Who      | Notes                                                                                                 |
+| -------- | ---------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| POST     | `/admin/auth/login`                                                          | —        | `{email, password, totp}` → cookie. One generic error; per-account lockout; codes can't be reused     |
+| POST     | `/admin/auth/logout` · GET `/admin/auth/me`                                  | any      |                                                                                                       |
+| POST     | `/admin/auth/enroll/start`                                                   | —        | `{token}` from an enrolment link → `{email, displayName, otpauthUri, secret}` (same secret on repeat) |
+| POST     | `/admin/auth/enroll/finish`                                                  | —        | `{token, password (≥ 12), totp}` → cookie; the link is spent                                          |
+| GET      | `/admin/users` · `/admin/users/:id`                                          | SA, SUP  | `q` = email substring or id, `status`, cursor. Detail: counts, storage, devices, couple, history      |
+| POST     | `/admin/users/:id/suspend` · `/reactivate`                                   | SA, SUP  | `{reason}`. Suspend revokes sessions + push tokens. Cancelling a scheduled deletion: SA only          |
+| DELETE   | `/admin/users/:id`                                                           | SA       | `{reason}` → `PENDING_DELETION` (locked now; purged by the M10 job after the grace period)            |
+| GET      | `/admin/couples` · `/admin/couples/:id`                                      | SA, SUP  | members, dates, shared-entry/photo counts, key version, pending invites — never the encrypted profile |
+| GET      | `/admin/reports` · PATCH `/admin/reports/:id`                                | SA, SUP  | queue per status with counts; `{status, note?}`                                                       |
+| GET      | `/admin/stats/overview`                                                      | all      | totals, active people (1/7/30 d from session use), 30 daily series (UTC)                              |
+| GET      | `/admin/stats/storage`                                                       | all      | totals, daily growth, quota-use distribution; largest accounts only for roles that can view people    |
+| GET      | `/admin/system`                                                              | all      | version, uptime, DB + object-storage checks, DB size, memory, request/5xx counters since start        |
+| GET      | `/admin/config` · PUT `/admin/config/:key`                                   | all · SA | known keys only, validated by `CONFIG_DEFINITIONS` (contracts)                                        |
+| GET      | `/admin/audit-log`                                                           | SA       | filter by admin, action prefix, target; cursor                                                        |
+| GET/POST | `/admin/admins` · PATCH `/admin/admins/:id` · POST `/admin/admins/:id/reset` | SA       | invite (returns a one-time enrolment link, 72 h), role/disable (not yourself; ≥ 1 active SA), reset   |
+
+SA = SUPER_ADMIN, SUP = SUPPORT. Responses are serialised through the contract schemas (unknown fields stripped). No admin response contains ciphertext, wrapped keys, KDF parameters, nonces, storage object keys or comment bodies: `packages/contracts/src/admin.test.ts` walks every admin response schema for forbidden field names, and `apps/api/test/admin.e2e-spec.ts` scans real responses for stored ciphertext and key blobs.
+
+The first admin is created on the server: `pnpm --filter @limy/api admin:create --email … --name … [--role …]` prints an enrolment link.

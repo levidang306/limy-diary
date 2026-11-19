@@ -1,125 +1,147 @@
-import {
-  readyResponseSchema,
-  versionResponseSchema,
-  type ReadyResponse,
-  type VersionResponse,
-} from '@limy/contracts';
-import { useEffect, useState } from 'react';
+import { adminCan, adminMeSchema, type AdminCapability, type AdminMe } from '@limy/contracts';
+import { useCallback, useEffect, useState } from 'react';
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:4000';
+import { api, ApiError, setSignedOutHandler } from './api';
+import { Loading } from './components/ui';
+import { AdminsPage } from './pages/Admins';
+import { AuditPage } from './pages/Audit';
+import { ConfigPage } from './pages/Config';
+import { CouplesPage } from './pages/Couples';
+import { EnrollPage, LoginPage } from './pages/Auth';
+import { OverviewPage } from './pages/Overview';
+import { ReportsPage } from './pages/Reports';
+import { StoragePage } from './pages/Storage';
+import { SystemPage } from './pages/System';
+import { UsersPage } from './pages/Users';
+import { useRoute } from './router';
 
-/** Admin sections from PRD §5.10. Only System is wired in M0; the rest arrive in M9 (admin auth + RBAC first). */
-const SECTIONS = [
-  'Overview',
-  'Users',
-  'Couples',
-  'Reports',
-  'Storage',
-  'System',
-  'Config',
-  'Audit log',
-] as const;
-type Section = (typeof SECTIONS)[number];
+/** Sections from PRD §5.10, each behind the capability its API needs (docs/DATABASE.md §3.1). */
+const SECTIONS: { path: string; label: string; needs: AdminCapability }[] = [
+  { path: 'overview', label: 'Overview', needs: 'viewStats' },
+  { path: 'users', label: 'People', needs: 'viewUsers' },
+  { path: 'couples', label: 'Couples', needs: 'viewCouples' },
+  { path: 'reports', label: 'Reports', needs: 'manageReports' },
+  { path: 'storage', label: 'Storage', needs: 'viewStats' },
+  { path: 'system', label: 'System', needs: 'viewStats' },
+  { path: 'config', label: 'Config', needs: 'viewStats' },
+  { path: 'audit', label: 'Audit log', needs: 'viewAuditLog' },
+  { path: 'admins', label: 'Admins', needs: 'manageAdmins' },
+];
+
+function readEnrollToken(): string | null {
+  return window.location.hash.match(/^#enroll=([A-Za-z0-9_-]+)$/)?.[1] ?? null;
+}
 
 export function App() {
-  const [section, setSection] = useState<Section>('System');
+  const [me, setMe] = useState<AdminMe | null>(null);
+  const [state, setState] = useState<'loading' | 'signed-out' | 'signed-in' | 'error'>('loading');
+  const [ended, setEnded] = useState(false);
+  const [enrollToken, setEnrollToken] = useState<string | null>(readEnrollToken);
+
+  // An enrolment link may also be opened in a tab that already has the dashboard.
+  useEffect(() => {
+    const on = () => {
+      const t = readEnrollToken();
+      if (t) setEnrollToken(t);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  const loadMe = useCallback(async () => {
+    try {
+      setMe(await api('/auth/me', { schema: adminMeSchema }));
+      setState('signed-in');
+    } catch (e) {
+      setState(e instanceof ApiError && e.status === 401 ? 'signed-out' : 'error');
+    }
+  }, []);
+
+  useEffect(() => {
+    setSignedOutHandler(() => {
+      setMe(null);
+      setEnded(true);
+      setState('signed-out');
+    });
+    if (!enrollToken) void loadMe();
+    return () => setSignedOutHandler(null);
+  }, [enrollToken, loadMe]);
+
+  const signedIn = () => {
+    setEnded(false);
+    // Drop the one-time token from the address bar and history.
+    if (enrollToken) window.history.replaceState(null, '', `${window.location.pathname}#/overview`);
+    setEnrollToken(null);
+    void loadMe();
+  };
+
+  if (enrollToken) return <EnrollPage token={enrollToken} onDone={signedIn} />;
+  if (state === 'loading') return <div className="auth">Loading…</div>;
+  if (state === 'error')
+    return (
+      <div className="auth">
+        <Loading error="Can’t reach the Limy API." onRetry={() => void loadMe()} />
+      </div>
+    );
+  if (state === 'signed-out' || !me) return <LoginPage ended={ended} onDone={signedIn} />;
+  return <Shell me={me} onSignOut={() => setState('signed-out')} />;
+}
+
+function Shell({ me, onSignOut }: { me: AdminMe; onSignOut: () => void }) {
+  const route = useRoute();
+  const allowed = SECTIONS.filter((s) => adminCan(me.role, s.needs));
+  const current = allowed.find((s) => s.path === route[0]) ?? allowed[0]!;
+  const id = route[1];
+
+  useEffect(() => {
+    document.title = `${current.label} · Limy Admin`;
+  }, [current.label]);
+
   return (
     <div className="layout">
       <nav className="sidebar" aria-label="Admin sections">
-        <h1>Limy</h1>
-        <small>admin · internal</small>
-        {SECTIONS.map((s) => (
-          <button
-            key={s}
+        <div className="brand">
+          <h1>Limy</h1>
+          <small>admin · internal</small>
+        </div>
+        {allowed.map((s) => (
+          <a
+            key={s.path}
             className="nav"
-            aria-current={s === section ? 'page' : undefined}
-            onClick={() => setSection(s)}
+            href={`#/${s.path}`}
+            aria-current={s.path === current.path ? 'page' : undefined}
           >
-            {s}
-          </button>
+            {s.label}
+          </a>
         ))}
+        <div className="whoami">
+          <div>
+            <strong>{me.displayName}</strong>
+          </div>
+          <div className="muted small">{me.email}</div>
+          <div className="muted small">{me.role.replace('_', ' ').toLowerCase()}</div>
+          <button
+            className="link small"
+            onClick={async () => {
+              await api('/auth/logout', { method: 'POST' }).catch(() => undefined);
+              onSignOut();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
       </nav>
-      <main>{section === 'System' ? <SystemPage /> : <Placeholder section={section} />}</main>
+      <main>
+        {current.path === 'overview' ? <OverviewPage /> : null}
+        {current.path === 'users' ? <UsersPage me={me} id={id} /> : null}
+        {current.path === 'couples' ? <CouplesPage id={id} /> : null}
+        {current.path === 'reports' ? <ReportsPage /> : null}
+        {current.path === 'storage' ? <StoragePage /> : null}
+        {current.path === 'system' ? <SystemPage /> : null}
+        {current.path === 'config' ? <ConfigPage me={me} /> : null}
+        {current.path === 'audit' ? <AuditPage /> : null}
+        {current.path === 'admins' ? <AdminsPage me={me} /> : null}
+      </main>
     </div>
-  );
-}
-
-function Placeholder({ section }: { section: Section }) {
-  return (
-    <>
-      <h2>{section}</h2>
-      <p className="muted">
-        Arrives in Milestone 9, behind admin login with TOTP and role-based access.
-      </p>
-      <div className="card muted">
-        Admins only ever see metadata (accounts, counts, sizes, status). Diary content is end-to-end
-        encrypted and is never available here.
-      </div>
-    </>
-  );
-}
-
-function SystemPage() {
-  const [ready, setReady] = useState<ReadyResponse | null>(null);
-  const [version, setVersion] = useState<VersionResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    (async () => {
-      try {
-        const [r, v] = await Promise.all([
-          fetch(`${API_URL}/v1/health/ready`, { signal: ctrl.signal }).then((res) => res.json()),
-          fetch(`${API_URL}/v1/health/version`, { signal: ctrl.signal }).then((res) => res.json()),
-        ]);
-        setReady(readyResponseSchema.parse(r));
-        setVersion(versionResponseSchema.parse(v));
-      } catch (e) {
-        if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : 'API unreachable');
-      }
-    })();
-    return () => ctrl.abort();
-  }, []);
-
-  return (
-    <>
-      <h2>System health</h2>
-      <p className="muted">Live status of the API at {API_URL}</p>
-      <div className="card">
-        {error ? (
-          <p className="down">API unreachable — {error}</p>
-        ) : !ready || !version ? (
-          <p className="muted">Checking…</p>
-        ) : (
-          <table>
-            <tbody>
-              <tr>
-                <td>Overall</td>
-                <td className={ready.status === 'ok' ? 'ok' : 'down'}>{ready.status}</td>
-              </tr>
-              {Object.entries(ready.checks).map(([name, check]) => (
-                <tr key={name}>
-                  <td>{name}</td>
-                  <td className={check.status === 'ok' ? 'ok' : 'down'}>
-                    {check.status}
-                    {check.latencyMs !== undefined ? ` · ${check.latencyMs} ms` : ''}
-                  </td>
-                </tr>
-              ))}
-              <tr>
-                <td>API version</td>
-                <td>
-                  {version.version} {version.commit ? `(${version.commit.slice(0, 7)})` : ''}
-                </td>
-              </tr>
-              <tr>
-                <td>Node</td>
-                <td>{version.node}</td>
-              </tr>
-            </tbody>
-          </table>
-        )}
-      </div>
-    </>
   );
 }

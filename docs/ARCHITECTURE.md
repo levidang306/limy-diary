@@ -33,7 +33,9 @@ Key client libraries: TanStack Query (server state), Zustand (small UI state), `
 
 ### 3.2 Admin dashboard: separate Vite + React SPA
 
-Separate deployable (`admin.limy.app`), separate auth realm. A static SPA is enough (no SEO, no SSR), has no server runtime to attack, and can be put behind Cloudflare Access / IP allow-list for free. Uses TanStack Router + Query, a small component kit (shadcn/ui-style on Tailwind). Next.js was considered and rejected as unnecessary weight for an internal tool.
+Separate deployable (`admin.limy.app`), separate auth realm. A static SPA is enough (no SEO, no SSR), has no server runtime to attack, and can be put behind Cloudflare Access / IP allow-list for free. Next.js was considered and rejected as unnecessary weight for an internal tool.
+
+_As built (M9):_ plain React 19 + Vite with a tiny hash router, a fetch wrapper that parses every response with the shared contracts, Limy's design tokens as CSS variables, and hand-rolled SVG charts (validated two-colour palette, hover tooltips, table view). TanStack Router/Query and Tailwind were dropped as unnecessary for nine pages; the only extra dependency is `qrcode` for enrolment. Session lives in an HttpOnly cookie, never in JavaScript.
 
 ### 3.3 Backend: NestJS modular monolith + PostgreSQL + Prisma
 

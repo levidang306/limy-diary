@@ -29,6 +29,7 @@ import {
 } from '@/diary/diary-store';
 import { ApiError } from '@/lib/api';
 import { formatDay, fromDay, monthRange, today } from '@/lib/dates';
+import { usePublicConfig } from '@/lib/public-config';
 import { fonts, radii, spacing, useTheme } from '@/theme';
 
 type Zoom = 'day' | 'month' | 'year';
@@ -48,6 +49,7 @@ const counts = (b: TimelineBucket) =>
  * decrypted on this device; the server only knows dates and counts.
  */
 export default function MemoriesScreen() {
+  const films = usePublicConfig().features.memoryFilms;
   const { c } = useTheme();
   const { user } = useAuth();
   const couple = useCouple();
@@ -260,16 +262,18 @@ export default function MemoriesScreen() {
             📅 Jump
           </Text>
         </Pressable>
-        <Pressable
-          onPress={() => router.push('/memories/film')}
-          accessibilityRole="button"
-          accessibilityLabel="Make a memory film"
-          style={[styles.jump, { backgroundColor: c.surface, borderColor: c.border }]}
-        >
-          <Text variant="label" color="primary">
-            🎬 Film
-          </Text>
-        </Pressable>
+        {films ? (
+          <Pressable
+            onPress={() => router.push('/memories/film')}
+            accessibilityRole="button"
+            accessibilityLabel="Make a memory film"
+            style={[styles.jump, { backgroundColor: c.surface, borderColor: c.border }]}
+          >
+            <Text variant="label" color="primary">
+              🎬 Film
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       {picking ? <JumpPicker scope={scope} onPick={jumpTo} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}

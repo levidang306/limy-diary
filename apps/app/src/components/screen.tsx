@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { maxContentWidth, spacing, useTheme } from '@/theme';
 
+import { MaintenanceNotice } from './maintenance-notice';
 import { Text } from './text';
 
 /** Standard page: warm background, centred column, optional title + subtitle. */
@@ -38,6 +39,7 @@ export function Screen({
               {right}
             </View>
           ) : null}
+          <MaintenanceNotice />
           {children}
         </View>
       </ScrollView>

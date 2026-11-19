@@ -19,6 +19,7 @@ import { useDiary } from '@/diary/diary-store';
 import { ApiError } from '@/lib/api';
 import { KIND_TITLES } from '@/lib/memory-book';
 import { canMakeFilmsHere, makeFilm } from '@/lib/memory-film';
+import { usePublicConfig } from '@/lib/public-config';
 import type { FilmStage, MadeFilm } from '@/lib/memory-film-types';
 import { saveFile } from '@/lib/save-file';
 import { radii, spacing, useTheme } from '@/theme';
@@ -46,6 +47,7 @@ export default function FilmScreen() {
   const couple = useCouple();
   const diary = useDiary();
   const supported = canMakeFilmsHere();
+  const enabled = usePublicConfig().features.memoryFilms;
   const { kind, period, estimate, paired, sections } = useScope({
     countPhotos: true,
     invite: 'Invite your partner to make films of your shared memories too.',
@@ -142,6 +144,14 @@ export default function FilmScreen() {
       </Text>
     </Pressable>
   );
+
+  if (!enabled) {
+    return (
+      <Screen title="Memory film" subtitle="A little movie of your story" right={back}>
+        <Notice>Memory films are paused for a little while. Please try again later.</Notice>
+      </Screen>
+    );
+  }
 
   if (!supported) {
     return (
