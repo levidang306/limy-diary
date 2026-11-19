@@ -5,7 +5,7 @@ import {
   type AdminConfigItem,
   type AdminMe,
 } from '@limy/contracts';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 
 import { api, useLoad } from '../api';
 import { Loading, Notice, PageHead } from '../components/ui';
@@ -52,6 +52,7 @@ function ConfigRow({
   canEdit: boolean;
   onSaved: () => void;
 }) {
+  const uid = useId();
   const [value, setValue] = useState(item.value);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
@@ -79,8 +80,12 @@ function ConfigRow({
     <div className="card stack" style={{ gap: 10 }}>
       <div className="spread">
         <div>
-          <h3 style={{ marginBottom: 2 }}>{LABELS[item.key] ?? item.key}</h3>
-          <div className="muted small">{item.description}</div>
+          <h3 id={`${uid}-name`} style={{ marginBottom: 2 }}>
+            {LABELS[item.key] ?? item.key}
+          </h3>
+          <div id={`${uid}-desc`} className="muted small">
+            {item.description}
+          </div>
         </div>
         <span className="mono muted">{item.key}</span>
       </div>
@@ -91,6 +96,8 @@ function ConfigRow({
             checked={value === true}
             disabled={!canEdit}
             onChange={(e) => setValue(e.target.checked)}
+            aria-labelledby={`${uid}-name`}
+            aria-describedby={`${uid}-desc`}
           />
           {value ? 'On' : 'Off'}
         </label>
@@ -130,6 +137,8 @@ function ConfigRow({
           value={(value as string) ?? ''}
           placeholder="No notice"
           onChange={(e) => setValue(e.target.value)}
+          aria-labelledby={`${uid}-name`}
+          aria-describedby={`${uid}-desc`}
         />
       )}
       <div className="spread">

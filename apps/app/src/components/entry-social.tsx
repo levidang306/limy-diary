@@ -8,6 +8,7 @@ import { useDiary, type DiaryComment, type DiaryEntry } from '@/diary/diary-stor
 import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { fonts, radii, spacing, useTheme } from '@/theme';
+import { toggleState } from '@/lib/a11y';
 
 import { Button } from './button';
 import { Card } from './card';
@@ -78,7 +79,7 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
               onPress={() => run(() => diary.react(entry.id, k, !on), t('diary.social.reactError'))}
               disabled={busy}
               accessibilityRole="button"
-              aria-selected={on}
+              {...toggleState(on)}
               accessibilityLabel={
                 people.length
                   ? t('diary.social.reactionFrom', {
@@ -118,8 +119,8 @@ export function EntrySocial({ entry }: { entry: DiaryEntry }) {
         const isEditing = editing?.id === m.id;
         return (
           <Card key={m.id} muted={m.authorId !== me}>
-            <Text variant="label" color="textMuted">
-              {authorName(m.authorId).toUpperCase()}
+            <Text variant="label" color="textMuted" upper>
+              {authorName(m.authorId)}
               {m.editedAt ? ` · ${t('diary.social.edited')}` : ''}
             </Text>
             {isEditing ? (

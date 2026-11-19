@@ -1,7 +1,8 @@
-import { useState, type ComponentRef, type Ref } from 'react';
+import { useId, useState, type ComponentRef, type Ref } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { useI18n } from '@/i18n';
+import { cleanId, webAria } from '@/lib/a11y';
 import { fonts, radii, spacing, typeScale, useTheme } from '@/theme';
 
 import { Text } from './text';
@@ -22,17 +23,21 @@ export function TextField({ label, error, hint, secure, style, ref, ...rest }: P
   const { t } = useI18n();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
+  const id = cleanId(useId());
+  const note = error ?? hint;
   const borderColor = error ? c.danger : focused ? c.primary : c.border;
   return (
     <View style={{ gap: spacing.xs }}>
-      <Text variant="label" color="textMuted" nativeID={`${label}-label`}>
-        {label.toUpperCase()}
+      <Text variant="label" color="textMuted" upper nativeID={`${id}-label`}>
+        {label}
       </Text>
       <View style={[styles.box, { borderColor, backgroundColor: c.surface }]}>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
-          aria-labelledby={`${label}-label`}
+          accessibilityHint={note}
+          aria-labelledby={`${id}-label`}
+          {...webAria({ describedBy: note ? `${id}-note` : undefined, invalid: !!error })}
           placeholderTextColor={c.textMuted}
           secureTextEntry={secure && hidden}
           onFocus={(e) => {
@@ -58,18 +63,24 @@ export function TextField({ label, error, hint, secure, style, ref, ...rest }: P
             hitSlop={8}
             style={styles.toggle}
           >
-            <Text variant="label" color="primary">
-              {t(hidden ? 'common.actions.show' : 'common.actions.hide').toLocaleUpperCase()}
+            <Text variant="label" color="primary" upper>
+              {t(hidden ? 'common.actions.show' : 'common.actions.hide')}
             </Text>
           </Pressable>
         ) : null}
       </View>
       {error ? (
-        <Text variant="caption" color="danger" accessibilityLiveRegion="polite">
+        <Text
+          variant="caption"
+          color="danger"
+          nativeID={`${id}-note`}
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+        >
           {error}
         </Text>
       ) : hint ? (
-        <Text variant="caption" color="textMuted">
+        <Text variant="caption" color="textMuted" nativeID={`${id}-note`}>
           {hint}
         </Text>
       ) : null}

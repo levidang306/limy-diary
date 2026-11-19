@@ -22,6 +22,7 @@ export default {
     loadMore: 'Load more',
   },
   nav: {
+    label: 'Main navigation',
     home: 'Home',
     diary: 'Diary',
     myDiary: 'My Diary',

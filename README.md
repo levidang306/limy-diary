@@ -70,6 +70,7 @@ The app uses a native module (`react-native-libsodium`), so on iOS/Android it ne
 pnpm typecheck && pnpm lint && pnpm test     # what CI runs (plus e2e + build)
 pnpm --filter @limy/api test:e2e             # API against the limy_test database
 pnpm --filter @limy/crypto bench             # Argon2id timings on this machine
+pnpm --filter @limy/app a11y                 # axe accessibility scan of the web app (needs app on :8081 + API)
 ```
 
 To try pairing locally, use two browser profiles (or two browsers) — each needs its own sign-in.

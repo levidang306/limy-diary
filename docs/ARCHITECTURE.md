@@ -79,6 +79,18 @@ _As built (M9):_ plain React 19 + Vite with a tiny hash router, a fetch wrapper 
 
 English and Vietnamese. The app uses a small typed i18n (`apps/app/src/i18n`): one object per namespace and language, English as the source of truth, Vietnamese typed against it so a missing or extra key fails the build; plurals via `Intl.PluralRules`; dates via `Intl` with the active locale. No i18n library — the needs (two languages, interpolation, plurals) fit in ~150 lines and keep bundles small. The language is the account's `locale` when signed in (set at sign-up from the app's language, changeable in Settings), otherwise the device's or the one picked on the sign-in screen. API errors are translated client-side by error code. Emails and push notifications are written by the API in the recipient's `locale`. Memory books and films get translated labels and the locale for dates.
 
+### 3.5d Accessibility (M10)
+
+Target: WCAG 2.2 AA. Checked automatically on the web build with axe-core (`pnpm --filter @limy/app a11y`: public pages, then a throwaway account through the real sign-up and diary setup, every signed-in screen in light and dark mode and at phone width; the account is deleted at the end). What the code relies on:
+
+- **Colour:** text tokens meet 4.5:1 on every background they're used on (`textMuted` and `primary` were darkened in light mode; selected backgrounds use the lighter `blush200`). Inline links are underlined.
+- **Structure:** one `main` landmark per page (the web tab layout, or `AuthScreen` / `Screen landmark` outside it), labelled `navigation`, a level-1 heading per page (`Text heading={1}`), section headings at level 2, per-page browser titles (`useDocumentTitle`), `<html lang>` following the language.
+- **Controls:** every pressable has a role and a name; buttons keep their name while showing a spinner; toggle buttons expose pressed/selected state (`toggleState`); fields are labelled by their visible label, with hints and errors linked (`aria-describedby`, `aria-invalid`) and errors announced; error notices are alerts, success notices status messages; a visible `:focus-visible` ring on web.
+- **Text size:** text scales with the system setting; capitals are a style (`Text upper`), not `toUpperCase()`, so screen readers read words, not letters; only the calendar grid caps growth (1.6×) so seven days still fit across a phone.
+- **Admin dashboard:** semantic HTML; confirmation dialogs are native modal `<dialog>`s (focus kept inside, Escape closes, focus returns to the button that opened them).
+
+Not covered by automation and still to do on devices: VoiceOver / TalkBack walkthroughs of the main flows and the largest text sizes.
+
 ### 3.6 Auth
 
 In-house on proven primitives rather than a hosted IdP (keeps cost at €0 and user data in our DB): Argon2id password hashing (`@node-rs/argon2`), short-lived JWT access tokens (15 min, EdDSA) + opaque rotating refresh tokens stored hashed in `sessions`, reuse detection, Google Sign-In via ID-token verification (`google-auth-library`). Email via Resend or Amazon SES (Mailpit locally). Better Auth / Lucia-style libraries were considered; we may adopt Better Auth if implementation time slips, since it supports Prisma.

@@ -51,8 +51,8 @@ export default function Drafts() {
               onPress={() => router.push(`/diary/write?id=${d.id}`)}
               accessibilityLabel={t('diary.drafts.continueWriting')}
             >
-              <Text variant="label" color="textMuted">
-                {formatDay(d.occurredOn, locale).toUpperCase()}
+              <Text variant="label" color="textMuted" upper>
+                {formatDay(d.occurredOn, locale)}
               </Text>
               <Text variant="heading" numberOfLines={1}>
                 {d.payload.title || d.payload.body.split('\n')[0] || t('diary.untitled')}

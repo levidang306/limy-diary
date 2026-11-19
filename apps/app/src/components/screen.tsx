@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDocumentTitle } from '@/lib/use-document-title';
 import { maxContentWidth, spacing, useTheme } from '@/theme';
 
 import { MaintenanceNotice } from './maintenance-notice';
@@ -13,21 +14,32 @@ export function Screen({
   subtitle,
   children,
   right,
+  landmark,
 }: {
   title?: string;
   subtitle?: string;
   children: ReactNode;
   right?: ReactNode;
+  /**
+   * For screens outside the tab layout (which already provides `main`): mark this page as the
+   * main landmark and let keyboard users focus the scroll area (long read-only pages).
+   */
+  landmark?: boolean;
 }) {
   const { c } = useTheme();
+  useDocumentTitle(title);
   return (
     <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: c.background }]}>
-      <ScrollView contentContainerStyle={styles.scroll} contentInsetAdjustmentBehavior="automatic">
-        <View style={styles.column}>
+      <ScrollView
+        contentContainerStyle={styles.scroll}
+        contentInsetAdjustmentBehavior="automatic"
+        focusable={landmark && Platform.OS === 'web'}
+      >
+        <View style={styles.column} role={landmark ? 'main' : undefined}>
           {title ? (
             <View style={styles.header}>
               <View style={{ flex: 1 }}>
-                <Text variant="title" accessibilityRole="header">
+                <Text variant="title" heading={1}>
                   {title}
                 </Text>
                 {subtitle ? (

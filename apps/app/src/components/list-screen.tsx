@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { FlatList, Platform, StyleSheet, View, type ListRenderItem } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDocumentTitle } from '@/lib/use-document-title';
 import { maxContentWidth, spacing, useTheme } from '@/theme';
 
 import { Text } from './text';
@@ -32,6 +33,7 @@ export function ListScreen<T>({
   footer?: ReactElement | null;
 }) {
   const { c } = useTheme();
+  useDocumentTitle(title);
   return (
     <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: c.background }]}>
       <FlatList
@@ -41,7 +43,7 @@ export function ListScreen<T>({
         ListHeaderComponent={
           <View style={[styles.column, styles.headerBlock]}>
             <View>
-              <Text variant="title" accessibilityRole="header">
+              <Text variant="title" heading={1}>
                 {title}
               </Text>
               {subtitle ? (

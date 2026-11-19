@@ -31,6 +31,7 @@ import { ApiError } from '@/lib/api';
 import { formatDay, fromDay, monthRange, today } from '@/lib/dates';
 import { usePublicConfig } from '@/lib/public-config';
 import { fonts, radii, spacing, useTheme } from '@/theme';
+import { toggleState } from '@/lib/a11y';
 
 type Zoom = 'day' | 'month' | 'year';
 type Row =
@@ -304,8 +305,9 @@ export default function MemoriesScreen() {
             <Text
               color="primary"
               variant="bodyStrong"
+              style={{ textDecorationLine: 'underline' }}
               onPress={() => setAnchor(null)}
-              accessibilityRole="link"
+              accessibilityRole="button"
             >
               {t('memories.timeline.backToToday')}
             </Text>
@@ -319,8 +321,9 @@ export default function MemoriesScreen() {
             <Text
               color="primary"
               variant="bodyStrong"
+              style={{ textDecorationLine: 'underline' }}
               onPress={() => setYearFocus(null)}
-              accessibilityRole="link"
+              accessibilityRole="button"
             >
               {t('memories.timeline.allYears')}
             </Text>
@@ -472,7 +475,7 @@ function JumpPicker({ scope, onPick }: { scope: ListScope; onPick: (day: string)
                   setCal({ y: Number(y), m: Number(y) === now.getFullYear() ? now.getMonth() : 11 })
                 }
                 accessibilityRole="button"
-                aria-selected={active}
+                {...toggleState(active)}
                 style={[
                   styles.chip,
                   {

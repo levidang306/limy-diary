@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useI18n } from '@/i18n';
 import { formatDay, formatMonth, toDay, today } from '@/lib/dates';
 import { radii, spacing, useTheme } from '@/theme';
+import { toggleState } from '@/lib/a11y';
 
 import { Text } from './text';
 
@@ -86,7 +87,13 @@ export function Calendar({
       </View>
       <View style={styles.row}>
         {weekdayNames.map((w, i) => (
-          <Text key={i} variant="label" color="textMuted" style={styles.cellText}>
+          <Text
+            key={i}
+            variant="label"
+            color="textMuted"
+            style={styles.cellText}
+            maxFontSizeMultiplier={1.6}
+          >
             {w}
           </Text>
         ))}
@@ -102,7 +109,7 @@ export function Calendar({
               key={day}
               onPress={() => onSelect(day)}
               accessibilityRole="button"
-              aria-selected={isSelected}
+              {...toggleState(isSelected)}
               accessibilityLabel={
                 hasEntry ? t('diary.calendar.dayWithEntries', { date: label(day) }) : label(day)
               }
@@ -118,6 +125,9 @@ export function Calendar({
                 <Text
                   variant={isToday ? 'bodyStrong' : 'body'}
                   style={{ color: isSelected ? c.textInverse : c.text }}
+                  // Seven columns have to fit across a phone: grow with the system text size, but
+                  // not past the point where the month no longer fits.
+                  maxFontSizeMultiplier={1.6}
                 >
                   {Number(day.slice(8))}
                 </Text>
@@ -141,8 +151,8 @@ const styles = StyleSheet.create({
   cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 2 },
   cellText: { width: `${100 / 7}%`, textAlign: 'center' },
   dayBubble: {
-    width: 36,
-    height: 36,
+    minWidth: 36,
+    minHeight: 36,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

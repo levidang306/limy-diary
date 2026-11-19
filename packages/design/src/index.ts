@@ -8,14 +8,15 @@ export const palette = {
   cream100: '#FFF8F1',
   beige200: '#F6EDE3',
   beige300: '#EADBCB',
+  blush200: '#FCE3E8', // selected backgrounds: muted text stays ≥ 4.5:1 on it
   blush300: '#F7C6CF',
   blush400: '#F2A7B5',
   rose500: '#D9738A',
-  rose600: '#C8566E',
+  rose600: '#B5475F', // 5.2:1 under white text, 4.9:1 on cream (WCAG AA)
   rose700: '#A23F57',
   ink900: '#3B2F2F',
   ink700: '#5C4B47',
-  ink500: '#8C7B75',
+  ink500: '#76655F', // 5.2:1 on cream, 4.8:1 on beige (WCAG AA for captions)
   ink300: '#BBAEA8',
   charcoal900: '#1F1A19',
   charcoal800: '#2A2322',
@@ -55,7 +56,7 @@ export const colors: { light: ColorScheme; dark: ColorScheme } = {
     textInverse: palette.white,
     primary: palette.rose600,
     primaryPressed: palette.rose700,
-    primarySoft: palette.blush300,
+    primarySoft: palette.blush200,
     accent: palette.blush400,
     success: palette.sage500,
     warning: palette.amber500,

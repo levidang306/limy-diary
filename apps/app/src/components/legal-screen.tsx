@@ -14,6 +14,7 @@ export function LegalScreen({ kind }: { kind: 'privacy' | 'terms' }) {
   const doc = LEGAL[locale][kind];
   return (
     <Screen
+      landmark
       title={doc.title}
       subtitle={t('settings.legal.updated', { date: doc.updated })}
       right={
@@ -29,7 +30,7 @@ export function LegalScreen({ kind }: { kind: 'privacy' | 'terms' }) {
       <Text>{doc.intro}</Text>
       {doc.sections.map((s) => (
         <View key={s.heading} style={{ gap: spacing.sm }}>
-          <Text variant="heading" accessibilityRole="header">
+          <Text variant="heading" heading={2}>
             {s.heading}
           </Text>
           {s.paragraphs.map((p, i) => (

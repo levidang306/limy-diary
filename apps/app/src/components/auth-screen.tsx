@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useDocumentTitle } from '@/lib/use-document-title';
 import { radii, shadows, spacing, useTheme } from '@/theme';
 
 import { LanguageSwitch } from './language-switch';
@@ -19,6 +20,7 @@ export function AuthScreen({
   children: ReactNode;
 }) {
   const { c, scheme } = useTheme();
+  useDocumentTitle(title);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.background }}>
       <KeyboardAvoidingView
@@ -27,6 +29,7 @@ export function AuthScreen({
       >
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View
+            role="main"
             style={[
               styles.card,
               Platform.OS === 'web' && {
@@ -37,10 +40,17 @@ export function AuthScreen({
               Platform.OS === 'web' && scheme === 'light' ? shadows.card : null,
             ]}
           >
-            <Text variant="title" color="primary" style={{ marginBottom: spacing.xs }}>
+            <Text
+              variant="title"
+              color="primary"
+              style={{ marginBottom: spacing.xs }}
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              aria-hidden
+            >
               Limy
             </Text>
-            <Text variant="display" accessibilityRole="header">
+            <Text variant="display" heading={1}>
               {title}
             </Text>
             {subtitle ? <Text color="textMuted">{subtitle}</Text> : null}

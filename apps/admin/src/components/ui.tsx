@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { titleCase } from '../format';
 
@@ -94,15 +94,29 @@ export function ActionDialog(props: {
   const [error, setError] = useState<string | null>(null);
   const ready =
     reason.trim().length >= 3 && (!props.confirmText || typed.trim() === props.confirmText);
+  // A native modal <dialog>: the page behind is inert, focus stays inside, Escape closes it.
+  // Focus goes back to the button that opened it.
+  const ref = useRef<HTMLDialogElement>(null);
+  // Read during the first render — by the effect, autoFocus has already moved focus inside.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    ref.current?.showModal();
+    return () => opener?.focus();
+  }, [opener]);
   return (
-    <div className="dialog-backdrop" role="presentation" onClick={props.onClose}>
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby="dialog-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        props.onClose();
+      }}
+      onClick={(e) => e.target === e.currentTarget && props.onClose()}
+    >
       <form
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dialog-title"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.key === 'Escape' && props.onClose()}
+        className="stack"
+        style={{ gap: 14 }}
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
@@ -149,6 +163,6 @@ export function ActionDialog(props: {
           </button>
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }

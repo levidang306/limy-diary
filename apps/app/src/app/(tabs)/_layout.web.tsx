@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { useI18n, type MessageKey } from '@/i18n';
+import { webAria } from '@/lib/a11y';
 import { breakpoints, radii, spacing, useTheme } from '@/theme';
 
 type Item = { href: Href; label: MessageKey; icon: string; match: (p: string) => boolean };
@@ -73,20 +74,27 @@ export default function WebTabsLayout() {
   if (!wide) {
     return (
       <View style={{ flex: 1, backgroundColor: c.background }}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1 }} role="main">
           <Slot />
         </View>
         <View
           style={[styles.bottomBar, { backgroundColor: c.tabBar, borderTopColor: c.border }]}
-          accessibilityRole="tablist"
+          role="navigation"
+          aria-label={t('common.nav.label')}
         >
           {MOBILE_ITEMS.map((item) => {
             const active = item.match(pathname);
             return (
               <Link key={item.label} href={item.href} asChild>
-                <Pressable style={{ flex: 1 }} accessibilityRole="tab" aria-selected={active}>
+                <Pressable
+                  style={{ flex: 1 }}
+                  accessibilityRole="link"
+                  aria-label={t(item.label)}
+                  {...webAria({ current: active })}
+                >
                   <View style={styles.bottomItem}>
                     <SymbolView
+                      aria-hidden
                       name={{ web: item.icon } as never}
                       size={24}
                       tintColor={active ? c.primary : c.textMuted}
@@ -108,9 +116,10 @@ export default function WebTabsLayout() {
     <View style={[styles.row, { backgroundColor: c.background }]}>
       <View
         style={[styles.sidebar, { backgroundColor: c.surface, borderRightColor: c.border }]}
-        accessibilityRole="navigation"
+        role="navigation"
+        aria-label={t('common.nav.label')}
       >
-        <Text variant="title" style={styles.brand}>
+        <Text variant="title" style={styles.brand} aria-hidden>
           {t('common.appName')}
         </Text>
         <Text
@@ -123,7 +132,12 @@ export default function WebTabsLayout() {
         <Link href="/diary/write" asChild>
           <Pressable accessibilityRole="link" style={styles.writeWrap}>
             <View style={[styles.write, { backgroundColor: c.primary }]}>
-              <SymbolView name={{ web: 'edit' } as never} size={18} tintColor={c.textInverse} />
+              <SymbolView
+                aria-hidden
+                name={{ web: 'edit' } as never}
+                size={18}
+                tintColor={c.textInverse}
+              />
               <Text variant="bodyStrong" style={{ color: c.textInverse }}>
                 {t('common.nav.write')}
               </Text>
@@ -134,7 +148,7 @@ export default function WebTabsLayout() {
           <SidebarItem key={item.label} item={item} active={item.match(pathname)} />
         ))}
       </View>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} role="main">
         <Slot />
       </View>
     </View>
@@ -150,7 +164,8 @@ function SidebarItem({ item, active }: { item: Item; active: boolean }) {
     <Link href={item.href} asChild>
       <Pressable
         accessibilityRole="link"
-        aria-selected={active}
+        aria-label={t(item.label)}
+        {...webAria({ current: active })}
         onHoverIn={() => setHovered(true)}
         onHoverOut={() => setHovered(false)}
       >
@@ -165,6 +180,7 @@ function SidebarItem({ item, active }: { item: Item; active: boolean }) {
           ]}
         >
           <SymbolView
+            aria-hidden
             name={{ web: item.icon } as never}
             size={20}
             tintColor={active ? c.primary : c.textMuted}

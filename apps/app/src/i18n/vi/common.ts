@@ -23,6 +23,7 @@ const vi: Messages['common'] = {
     loadMore: 'Xem thêm',
   },
   nav: {
+    label: 'Điều hướng chính',
     home: 'Trang chủ',
     diary: 'Nhật ký',
     myDiary: 'Nhật ký của tôi',

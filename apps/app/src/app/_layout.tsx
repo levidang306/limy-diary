@@ -8,18 +8,21 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { KeysProvider, useKeys } from '@/auth/keys-context';
-import { I18nSync } from '@/i18n';
+import { I18nSync, useI18n } from '@/i18n';
 import { CoupleProvider } from '@/couple/couple-store';
 import { DiaryProvider } from '@/diary/diary-store';
+import { installFocusStyle } from '@/lib/focus-style';
 import { capturePendingInviteFromUrl } from '@/lib/pending-invite';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
 // An invite link may arrive before sign-in; remember its code before any redirect drops the URL.
 capturePendingInviteFromUrl();
+installFocusStyle();
 
 export default function RootLayout() {
   return (
@@ -42,6 +45,7 @@ function RootNavigator() {
   const { scheme, c } = useTheme();
   const { status } = useAuth();
   const { status: keys } = useKeys();
+  const { t } = useI18n();
   const [fontsLoaded, fontError] = useFonts({
     Fraunces_600SemiBold,
     BeVietnamPro_400Regular,
@@ -53,7 +57,25 @@ function RootNavigator() {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
-  if (!ready) return null;
+  if (!ready) {
+    // Native keeps the splash screen up. On web, say that something is happening instead of
+    // showing a blank page (restoring the session can take a few seconds when the network is slow).
+    if (Platform.OS !== 'web') return null;
+    return (
+      <View
+        role="status"
+        aria-label={t('common.status.loading')}
+        style={{
+          flex: 1,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: c.background,
+        }}
+      >
+        <ActivityIndicator color={c.primary} />
+      </View>
+    );
+  }
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const navTheme = {

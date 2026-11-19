@@ -31,13 +31,13 @@ export function ReportsPage() {
         title="Reports"
         sub="What people sent with “Report a problem”. They were told it’s read by the Limy team; nothing from their diary is attached."
       />
-      <div className="tabs" role="tablist">
+      <div className="tabs" role="group" aria-label="Show reports by status">
         {STATUSES.map((s) => (
           <button
             key={s}
+            type="button"
             className="tab"
-            role="tab"
-            aria-selected={s === status}
+            aria-pressed={s === status}
             onClick={() => setStatus(s)}
           >
             {titleCase(s)} {data ? `(${data.counts[s]})` : ''}

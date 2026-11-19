@@ -25,10 +25,10 @@ export function EntryCard({ entry, onPress }: { entry: DiaryEntry; onPress?: () 
       accessibilityLabel={entryHeadline(entry, t)}
     >
       <View style={styles.top}>
-        <Text variant="label" color="textMuted">
-          {formatDay(entry.occurredOn, locale).toUpperCase()}
+        <Text variant="label" color="textMuted" upper>
+          {formatDay(entry.occurredOn, locale)}
           {entry.status === 'DRAFT' ? ` · ${t('diary.entry.draft')}` : ''}
-          {shared ? ` · 💞 ${authorName(entry.authorId).toUpperCase()}` : ''}
+          {shared ? ` · 💞 ${authorName(entry.authorId)}` : ''}
         </Text>
         {emoji ? <Text style={{ fontSize: 18, lineHeight: 22 }}>{emoji}</Text> : null}
       </View>

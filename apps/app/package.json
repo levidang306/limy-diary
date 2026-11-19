@@ -45,9 +45,11 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.0",
     "@types/react": "~19.3.0",
     "eslint": "^9.39.5",
     "eslint-config-expo": "~58.0.4",
+    "playwright-core": "^1.65.1",
     "typescript": "~6.0.3"
   },
   "scripts": {
@@ -57,7 +59,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "dev": "expo start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "a11y": "node scripts/a11y.mjs"
   },
   "private": true
 }

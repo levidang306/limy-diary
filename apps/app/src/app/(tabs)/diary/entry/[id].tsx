@@ -129,17 +129,17 @@ export default function EntryView() {
       right={back}
     >
       <View style={styles.meta}>
-        <Text variant="label" color="textMuted">
+        <Text variant="label" color="textMuted" upper>
           {formatDay(entry.occurredOn, locale, {
             weekday: 'long',
             day: 'numeric',
             month: 'long',
             year: 'numeric',
-          }).toUpperCase()}
+          })}
         </Text>
         {mood ? (
-          <Text variant="label" color="textMuted">
-            {moodEmoji(mood.id)} {moodLabel(t, mood.id).toUpperCase()}
+          <Text variant="label" color="textMuted" upper>
+            {moodEmoji(mood.id)} {moodLabel(t, mood.id)}
           </Text>
         ) : null}
         {entry.status === 'DRAFT' ? (
@@ -149,7 +149,7 @@ export default function EntryView() {
         ) : null}
         <Text variant="label" color={shared ? 'primary' : 'textMuted'}>
           {shared
-            ? t('diary.entry.sharedBy', { name: authorName(entry.authorId).toUpperCase() })
+            ? t('diary.entry.sharedBy', { name: authorName(entry.authorId) })
             : t('diary.entry.onlyYou')}
         </Text>
       </View>

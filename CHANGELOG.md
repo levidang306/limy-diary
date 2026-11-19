@@ -4,6 +4,18 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 10, part 3 (accessibility)
+
+- `pnpm --filter @limy/app a11y`: axe-core (WCAG 2.2 AA + best practices) over every web screen in light and dark mode and at phone width, using a throwaway account it creates through the real sign-up and diary setup and deletes afterwards. It reports no violations; the admin dashboard was checked the same way.
+- Per-page browser titles, `<html lang>` that follows the language, landmarks (main, labelled navigation) and one level-1 heading per page; a visible keyboard focus ring; an announced loading state instead of a blank page on web.
+
+### Changed
+
+- Light-mode colours meet WCAG AA contrast: muted text `#76655F` (was `#8C7B75`), rose `#B5475F` (was `#C8566E`), selected backgrounds `#FCE3E8`. Inline links are underlined.
+- Form fields: the visible label names the field (it read "PASSWORD" before and the label link was broken by spaces in the id), hints and errors are linked to the field and errors are announced. Capitals are now a text style, so screen readers read words rather than letters.
+- Buttons keep their name while busy; calendar days, reactions and year chips report their pressed state; the web tab bar is a navigation with the current page marked; success notices are announced. Calendar text scales up to 1.6× so the month still fits.
+- Admin: confirmation dialogs are native modal dialogs (focus stays inside, Escape closes, focus returns to the button); sign-in and enrolment pages have a main landmark and a heading; report filters are toggle buttons; config switches are named after their setting.
+
 ### Added — Milestone 10, part 2 (English & Vietnamese)
 
 - The whole app in English and Vietnamese: a small typed i18n (`apps/app/src/i18n`, ~600 messages per language; a missing Vietnamese key fails the build), plurals, dates and numbers in the active language, API errors translated by code.

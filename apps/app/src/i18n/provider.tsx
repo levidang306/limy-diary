@@ -68,6 +68,16 @@ export function I18nSync({ children }: { children: ReactNode }) {
     setCurrentLocale(fromUser ?? peekPicked() ?? chosen ?? deviceLocale());
   }, [user, chosen, updateProfile]);
 
+  // Web: <html lang> follows the language, so screen readers pronounce Vietnamese correctly.
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const apply = () => {
+      document.documentElement.lang = getLocale();
+    };
+    apply();
+    return subscribeLocale(apply);
+  }, []);
+
   return children;
 }
 

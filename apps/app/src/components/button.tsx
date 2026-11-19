@@ -25,6 +25,8 @@ export function Button({
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
+      // Keeps its name while the label is swapped for a spinner.
+      accessibilityLabel={label}
       aria-disabled={!!disabled}
       aria-busy={!!loading}
       style={({ pressed }) => [

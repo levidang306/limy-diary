@@ -51,7 +51,9 @@ export function AdminsPage({ me }: { me: AdminMe }) {
                 <th>Role</th>
                 <th>Status</th>
                 <th>Last sign-in</th>
-                <th />
+                <th>
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>

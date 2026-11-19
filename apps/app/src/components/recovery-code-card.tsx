@@ -28,6 +28,7 @@ export function RecoveryCodeCard({ code }: { code: string }) {
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.primary }]}>
       <View
+        testID="recovery-code"
         style={styles.grid}
         accessible
         accessibilityLabel={t('auth.recoveryCard.a11y', { groups: groups.join(', ') })}

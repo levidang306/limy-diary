@@ -1,6 +1,7 @@
 import { PASSWORD_MIN } from '@limy/contracts';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
+import { StyleSheet } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { AuthScreen } from '@/components/auth-screen';
@@ -88,6 +89,7 @@ export default function SignUp() {
         <Text
           variant="caption"
           color="primary"
+          style={styles.inlineLink}
           onPress={() => router.push('/terms')}
           accessibilityRole="link"
         >
@@ -97,6 +99,7 @@ export default function SignUp() {
         <Text
           variant="caption"
           color="primary"
+          style={styles.inlineLink}
           onPress={() => router.push('/privacy')}
           accessibilityRole="link"
         >
@@ -114,3 +117,7 @@ export default function SignUp() {
     </AuthScreen>
   );
 }
+
+const styles = StyleSheet.create({
+  inlineLink: { textDecorationLine: 'underline' },
+});

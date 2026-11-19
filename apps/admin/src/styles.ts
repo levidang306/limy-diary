@@ -18,6 +18,7 @@ h1, h2, h3 { font-family: ${fontFamilies.serifFallback}; font-weight: 600; margi
 h2 { font-size: 26px; } h3 { font-size: 17px; margin-bottom: 10px; }
 a { color: var(--primary-pressed); }
 button, input, select, textarea { font: inherit; color: inherit; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 .layout { display: flex; min-height: 100vh; }
@@ -89,16 +90,17 @@ dl.facts dt { color: var(--text-muted); } dl.facts dd { margin: 0; overflow-wrap
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; flex-wrap: wrap; }
 .tab { border: 0; background: none; padding: 8px 14px; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-.tab[aria-selected='true'] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
+.tab[aria-pressed='true'] { color: var(--text); border-bottom-color: var(--primary); font-weight: 600; }
 
-.dialog-backdrop { position: fixed; inset: 0; background: rgba(59,47,47,.35); display: grid; place-items: center; padding: 16px; z-index: 10; }
-.dialog { background: var(--surface); border-radius: var(--radius); padding: 22px; width: min(460px, 100%);
+.dialog::backdrop { background: rgba(59,47,47,.35); }
+.dialog { border: 0; color: var(--text); max-height: calc(100% - 32px); background: var(--surface); border-radius: var(--radius); padding: 22px; width: min(460px, 100%);
   box-shadow: 0 12px 40px rgba(59,47,47,.25); display: flex; flex-direction: column; gap: 14px; }
 
 .meter { height: 8px; border-radius: 999px; background: var(--muted); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: var(--series-1); border-radius: 999px; }
 
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.auth h1 { font-size: 26px; }
 .auth .card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 14px; padding: 28px; }
 .qr { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 10px; width: 196px; height: 196px; align-self: center; }
 

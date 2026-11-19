@@ -183,6 +183,7 @@ export default {
   },
   photos: {
     label: 'Photo',
+    numbered: 'Photo {n}',
     previous: 'Previous photo',
     next: 'Next photo',
   },

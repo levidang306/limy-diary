@@ -489,6 +489,7 @@ export default function WriteEntry() {
                     source={{ uri: p.preview }}
                     style={StyleSheet.absoluteFill}
                     contentFit="cover"
+                    accessibilityLabel={t('diary.photos.numbered', { n: i + 1 })}
                   />
                 ) : p.remote ? (
                   <EncryptedImage dek={dek} media={p.remote} style={StyleSheet.absoluteFill} />
@@ -523,6 +524,7 @@ export default function WriteEntry() {
                   {i > 0 ? (
                     <Pressable
                       onPress={() => movePhoto(i, -1)}
+                      accessibilityRole="button"
                       accessibilityLabel={t('diary.write.moveEarlier')}
                       hitSlop={6}
                       style={styles.chip}
@@ -534,6 +536,7 @@ export default function WriteEntry() {
                   ) : null}
                   <Pressable
                     onPress={() => removePhoto(p.id)}
+                    accessibilityRole="button"
                     accessibilityLabel={t('diary.write.removePhoto')}
                     hitSlop={6}
                     style={styles.chip}
@@ -545,6 +548,7 @@ export default function WriteEntry() {
                   {i < photos.length - 1 ? (
                     <Pressable
                       onPress={() => movePhoto(i, 1)}
+                      accessibilityRole="button"
                       accessibilityLabel={t('diary.write.moveLater')}
                       hitSlop={6}
                       style={styles.chip}
@@ -647,7 +651,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
     borderRadius: radii.pill,
     minWidth: 24,
-    height: 24,
+    minHeight: 24,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,

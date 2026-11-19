@@ -17,11 +17,11 @@ export function Notice({
   const color = tone === 'error' ? c.danger : tone === 'success' ? c.success : c.primary;
   return (
     <View
-      accessibilityRole={tone === 'error' ? 'alert' : undefined}
+      role={tone === 'error' ? 'alert' : tone === 'success' ? 'status' : undefined}
       style={[styles.box, { borderColor: color, backgroundColor: c.surface }]}
     >
       {typeof children === 'string' ? (
-        <Text style={{ color: tone === 'info' ? c.text : color }}>{children}</Text>
+        <Text style={{ color: tone === 'error' ? c.danger : c.text }}>{children}</Text>
       ) : (
         children
       )}

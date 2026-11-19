@@ -24,7 +24,7 @@ export function LoginPage({ ended, onDone }: { ended: boolean; onDone: () => voi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <div className="auth">
+    <main className="auth">
       <form
         className="card"
         onSubmit={async (e) => {
@@ -43,7 +43,7 @@ export function LoginPage({ ended, onDone }: { ended: boolean; onDone: () => voi
         }}
       >
         <div>
-          <h2>Limy admin</h2>
+          <h1>Limy admin</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>
             For the Limy team only. You’ll only ever see account metadata — diaries are end-to-end
             encrypted.
@@ -88,7 +88,7 @@ export function LoginPage({ ended, onDone }: { ended: boolean; onDone: () => voi
           {busy ? 'Signing in…' : 'Sign in'}
         </button>
       </form>
-    </div>
+    </main>
   );
 }
 
@@ -132,19 +132,19 @@ export function EnrollPage({ token, onDone }: { token: string; onDone: () => voi
 
   if (failed)
     return (
-      <div className="auth">
+      <main className="auth">
         <div className="card">
-          <h2>Link not valid</h2>
+          <h1>Link not valid</h1>
           <Notice tone="error">{failed}</Notice>
           <p className="muted">Ask a super admin for a new enrolment link.</p>
         </div>
-      </div>
+      </main>
     );
-  if (!start) return <div className="auth">Preparing your account…</div>;
+  if (!start) return <main className="auth">Preparing your account…</main>;
 
   const mismatch = again.length > 0 && again !== password;
   return (
-    <div className="auth">
+    <main className="auth">
       <form
         className="card"
         onSubmit={async (e) => {
@@ -162,7 +162,7 @@ export function EnrollPage({ token, onDone }: { token: string; onDone: () => voi
         }}
       >
         <div>
-          <h2>Welcome, {start.displayName}</h2>
+          <h1>Welcome, {start.displayName}</h1>
           <p className="muted" style={{ margin: '4px 0 0' }}>
             Set up your admin account for <strong>{start.email}</strong>.
           </p>
@@ -227,6 +227,6 @@ export function EnrollPage({ token, onDone }: { token: string; onDone: () => voi
           {busy ? 'Setting up…' : 'Finish and sign in'}
         </button>
       </form>
-    </div>
+    </main>
   );
 }

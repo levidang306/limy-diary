@@ -305,7 +305,7 @@ export function Chips(props: {
               },
             ]}
           >
-            <Text variant="label" color={on ? 'primary' : 'textMuted'}>
+            <Text variant="label" color={on ? 'text' : 'textMuted'}>
               {i.label}
             </Text>
           </Pressable>

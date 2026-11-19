@@ -185,6 +185,7 @@ const vi: Messages['diary'] = {
   },
   photos: {
     label: 'Ảnh',
+    numbered: 'Ảnh {n}',
     previous: 'Ảnh trước',
     next: 'Ảnh tiếp theo',
   },
