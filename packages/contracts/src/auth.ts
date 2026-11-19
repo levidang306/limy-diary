@@ -123,3 +123,12 @@ export type SessionListResponse = z.infer<typeof sessionListResponseSchema>;
 /** Header every browser call to /auth/refresh and /auth/logout must carry (forces a CORS preflight). */
 export const CLIENT_HEADER = 'X-Limy-Client';
 export const REFRESH_COOKIE = 'limy_rt';
+
+/**
+ * `DELETE /me` — delete the account now. People with a password confirm it here (that is the
+ * re-authentication); Google-only accounts must have signed in within the last 10 minutes.
+ */
+export const deleteAccountRequestSchema = z.strictObject({
+  password: z.string().min(1).max(PASSWORD_MAX).optional(),
+});
+export type DeleteAccountRequest = z.input<typeof deleteAccountRequestSchema>;

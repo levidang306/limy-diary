@@ -58,6 +58,8 @@ model User {
   deletedAt           DateTime?
   /// Set when deletion is scheduled (by the person or an admin); the purge job runs after a grace period.
   deletionRequestedAt DateTime?
+  /// When the purge job deletes the account (now for self-service deletion, after a grace period when scheduled by an admin).
+  deletionDueAt       DateTime?
 
   oauthAccounts OAuthAccount[]
   sessions      Session[]

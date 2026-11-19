@@ -40,9 +40,11 @@ Base URL: `https://api.limy.app/v1` · JSON · UTF-8 · Contracts defined as Zod
 | ------ | ------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | PATCH  | `/me`                     | ✅ M1: `{displayName?, locale?: en\|vi, timezone?}`                                                          |
 | POST   | `/me/avatar`              | M4 (needs object storage): presigned upload, server re-encodes to 256 px                                     |
-| DELETE | `/me`                     | M10: starts 30-day deletion (requires recent login)                                                          |
+| DELETE | `/me`                     | ✅ M10: `{password?}` deletes the account **now** (password required if set; Google-only: sign-in ≤ 10 min)  |
 | PUT    | `/me/push-devices`        | ✅ M6: `{token: ExponentPushToken[…], platform: IOS\|ANDROID}` (upsert; a token moves to the signed-in user) |
 | DELETE | `/me/push-devices/:token` | ✅ M6: the app calls it on sign-out                                                                          |
+
+Account deletion (M10) leaves the couple space like `/couples/current/leave` (the partner renews the key), deletes the person's photo objects, their comments and reactions, then the user row (cascading to entries, keys, sessions, devices, memberships, reports filed). The partner keeps the memories they wrote. Admin-scheduled deletions (`DELETE /admin/users/:id`) lock the account at once and are purged by an hourly job after `DELETION_GRACE_DAYS` (7). A confirmation email is sent after the purge.
 
 ## Keys (implemented in M2 — E2EE blobs; the server never interprets them)
 

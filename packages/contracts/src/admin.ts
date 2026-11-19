@@ -145,6 +145,8 @@ export const adminUserDetailSchema = adminUserSummarySchema.extend({
   reportsFiled: z.number().int(),
   reportsAbout: z.number().int(),
   deletionRequestedAt: datetime.nullable(),
+  /** When the purge job removes the account. */
+  deletionDueAt: datetime.nullable(),
   history: z.array(
     z.object({
       action: z.string(),

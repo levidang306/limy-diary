@@ -4,11 +4,12 @@ import type {
   adminUserListQuerySchema,
   UserStatus,
 } from '@limy/contracts';
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 
 import { AppConfigService } from '../app-config/app-config.service.js';
 import { Errors } from '../common/errors.js';
+import { ENV, type Env } from '../config/env.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminActor } from './admin-actor.js';
@@ -24,6 +25,7 @@ export class AdminUsersService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     private readonly config: AppConfigService,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async list(q: z.output<typeof adminUserListQuerySchema>): Promise<AdminUserListResponse> {
@@ -163,6 +165,7 @@ export class AdminUsersService {
       reportsFiled: filed,
       reportsAbout: about,
       deletionRequestedAt: iso(user.deletionRequestedAt),
+      deletionDueAt: iso(user.deletionDueAt),
       history: history.map((h) => {
         const meta = (h.metadata ?? {}) as Record<string, unknown>;
         return {
@@ -216,6 +219,12 @@ export class AdminUsersService {
           status: to,
           deletionRequestedAt:
             to === 'PENDING_DELETION' ? new Date() : to === 'ACTIVE' ? null : undefined,
+          deletionDueAt:
+            to === 'PENDING_DELETION'
+              ? new Date(Date.now() + this.env.DELETION_GRACE_DAYS * 86_400_000)
+              : to === 'ACTIVE'
+                ? null
+                : undefined,
         },
       });
       if (res.count !== 1) {

@@ -20,7 +20,10 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "keys:jwt": "node scripts/gen-jwt-key.mjs",
-    "admin:create": "node dist/admin/cli.js"
+    "admin:create": "node dist/admin/cli.js",
+    "backup": "node scripts/backup/backup.mjs",
+    "backup:restore": "node scripts/backup/restore.mjs",
+    "backup:keygen": "node scripts/backup/keygen.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1167.0",
@@ -33,6 +36,7 @@
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "age-encryption": "0.3.1",
     "cookie-parser": "^1.4.7",
     "google-auth-library": "^11.3.4",
     "helmet": "^8.3.0",

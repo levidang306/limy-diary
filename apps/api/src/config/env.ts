@@ -85,6 +85,9 @@ export const envSchema = z.object({
   ADMIN_SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(240).default(30),
   ADMIN_SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(24).default(12),
 
+  /** Grace period before an admin-scheduled account deletion is purged (self-service deletion is immediate). */
+  DELETION_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(7),
+
   /** Reject passwords found in public breaches (HIBP k-anonymity range API; fails open). */
   PASSWORD_BREACH_CHECK: bool(true),
 });

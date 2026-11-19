@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api';
 
 export default function SignIn() {
   const { signIn } = useAuth();
+  const { deleted } = useLocalSearchParams<{ deleted?: string }>();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +36,11 @@ export default function SignIn() {
       title="A little diary for two"
       subtitle="Write privately, share what you choose, and keep your story together."
     >
+      {deleted && !error ? (
+        <Notice tone="success">
+          Your account and diary are deleted. Thank you for writing with Limy.
+        </Notice>
+      ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <TextField
         label="Email"

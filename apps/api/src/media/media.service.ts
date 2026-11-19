@@ -151,6 +151,15 @@ export class MediaService {
     await this.removeRows(rows);
   }
 
+  /** Every photo a person uploaded (account deletion). */
+  async deleteForOwner(ownerId: string): Promise<void> {
+    for (;;) {
+      const rows = await this.prisma.media.findMany({ where: { ownerId }, take: 500 });
+      if (rows.length === 0) return;
+      await this.removeRows(rows);
+    }
+  }
+
   /** Remove abandoned uploads and detached photos. */
   async sweepOrphans(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - ORPHAN_AFTER_MS);

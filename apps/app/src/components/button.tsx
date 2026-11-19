@@ -13,12 +13,13 @@ export function Button({
 }: {
   label: string;
   onPress?: () => void;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
   disabled?: boolean;
   loading?: boolean;
 }) {
   const { c } = useTheme();
-  const primary = variant === 'primary';
+  const primary = variant !== 'secondary';
+  const fill = variant === 'danger' ? c.danger : c.primary;
   return (
     <Pressable
       onPress={onPress}
@@ -29,7 +30,10 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         primary
-          ? { backgroundColor: pressed ? c.primaryPressed : c.primary }
+          ? {
+              backgroundColor: variant === 'danger' ? fill : pressed ? c.primaryPressed : c.primary,
+              opacity: variant === 'danger' && pressed ? 0.85 : 1,
+            }
           : { backgroundColor: 'transparent', borderColor: c.primary, borderWidth: 1.5 },
         (disabled || loading) && { opacity: 0.5 },
       ]}

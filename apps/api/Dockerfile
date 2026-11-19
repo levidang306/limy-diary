@@ -9,12 +9,14 @@ COPY . .
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter @limy/api... build \
  && pnpm --filter @limy/api deploy --prod --legacy /out \
- && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts /out/
+ && cp -r apps/api/dist apps/api/prisma apps/api/prisma.config.ts apps/api/scripts /out/
 
 FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-RUN addgroup -S limy && adduser -S limy -G limy
+# Postgres 16 client tools (same major version as the server) for the nightly backup job (docs/RUNBOOKS.md §1).
+RUN apk add --no-cache postgresql16-client \
+ && addgroup -S limy && adduser -S limy -G limy
 COPY --from=build --chown=limy:limy /out /app
 USER limy
 EXPOSE 4000

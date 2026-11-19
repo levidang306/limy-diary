@@ -83,4 +83,4 @@ Takeaways: storage is the only cost that grows with usage and it's cheap thanks 
 - Health checks: `/v1/health/ready` polled by UptimeRobot/Better Stack free tier.
 - Logs: Docker JSON logs shipped to Better Stack/Grafana Cloud free tier (redacted, see SECURITY §8).
 - Backups: nightly; monthly restore drill into staging.
-- Runbooks (to write in M10): restore DB, rotate JWT key, rotate R2 credentials, incident comms.
+- Runbooks: [RUNBOOKS.md](RUNBOOKS.md) — backups and restores, deploy/rollback, incidents, key rotation, people's requests.

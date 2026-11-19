@@ -53,3 +53,20 @@ export function resetPasswordMail(to: string, name: string, url: string): Outgoi
     html: layout(title, paras, { label: 'Choose a new password', url }, footer),
   };
 }
+
+export function accountDeletedMail(to: string, name: string, appUrl: string): OutgoingMail {
+  const title = 'Your Limy account is deleted';
+  const paras = [
+    `Hi ${name},`,
+    'Your Limy account has been deleted, together with your diary, your photos and the memories and notes you wrote. This can’t be undone.',
+    'If you were in a couple space, your partner keeps the memories they wrote; yours are gone for them too.',
+    'Thank you for writing your story with Limy.',
+  ];
+  const footer = 'If you didn’t ask for this, reply to this email right away.';
+  return {
+    to,
+    subject: 'Your Limy account is deleted',
+    text: `${paras.join('\n\n')}\n\n${footer}`,
+    html: layout(title, paras, { label: 'Visit Limy', url: appUrl }, footer),
+  };
+}

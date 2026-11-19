@@ -123,15 +123,17 @@ Login with TOTP; users list/search/detail (metadata only); suspend/reactivate/de
 
 ## 9. Assumptions & open decisions
 
-| #   | Item                                         | Default decision                                               |
-| --- | -------------------------------------------- | -------------------------------------------------------------- |
-| D1  | E2EE vs server-side encryption               | E2EE (ENCRYPTION.md) — **needs founder sign-off**              |
-| D2  | Separate diary passphrase vs single password | Separate passphrase — **needs founder sign-off**               |
-| D3  | On leave, who keeps shared entries           | Remaining partner keeps them; leaver can export before leaving |
-| D4  | Can partner delete the other's shared entry  | No; can hide for self (P2)                                     |
-| D5  | Free storage quota                           | 2 GB/user                                                      |
-| D6  | Languages at launch                          | English + Vietnamese                                           |
-| D7  | Web app scope at launch                      | Full parity except camera capture                              |
+| #   | Item                                         | Default decision                                                                                                                         |
+| --- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | E2EE vs server-side encryption               | E2EE (ENCRYPTION.md) — **needs founder sign-off**                                                                                        |
+| D2  | Separate diary passphrase vs single password | Separate passphrase — **needs founder sign-off**                                                                                         |
+| D3  | On leave, who keeps shared entries           | Remaining partner keeps them; leaver can export before leaving                                                                           |
+| D4  | Can partner delete the other's shared entry  | No; can hide for self (P2)                                                                                                               |
+| D5  | Free storage quota                           | 2 GB/user                                                                                                                                |
+| D6  | Languages at launch                          | English + Vietnamese                                                                                                                     |
+| D7  | Web app scope at launch                      | Full parity except camera capture                                                                                                        |
+| D8  | Deleting an account vs. shared memories      | The leaver's own shared memories and notes are deleted with the account (erasure); the partner keeps theirs — **needs founder sign-off** |
+| D9  | Self-service deletion grace period           | None: immediate after password confirmation; admin-scheduled deletions wait 7 days                                                       |
 
 ## 10. Out of scope / later (see MARKET_RESEARCH.md for prioritisation)
 

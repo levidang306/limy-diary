@@ -186,8 +186,8 @@ function UserDetail({ me, id }: { me: AdminMe; id: string }) {
       {done ? <Notice tone="success">{done}</Notice> : null}
       {u.status === 'PENDING_DELETION' ? (
         <Notice>
-          Deletion was scheduled {dateTime(u.deletionRequestedAt)}. The account is locked; the purge
-          job removes its data after the grace period.
+          Deletion was scheduled {dateTime(u.deletionRequestedAt)}. The account is locked and will
+          be deleted for good on {dateTime(u.deletionDueAt)} unless a super admin cancels it.
         </Notice>
       ) : null}
 
@@ -372,7 +372,7 @@ function UserActionDialog(props: {
   return (
     <ActionDialog
       title="Schedule this account for deletion?"
-      body="They’re signed out everywhere and the account is locked now. After the grace period the purge job permanently removes their diary, photos and account. Only a super admin can cancel it before then."
+      body="They’re signed out everywhere and the account is locked now. After the grace period (7 days unless changed on the server) their diary, photos and account are deleted for good. Only a super admin can cancel it before then."
       action="Schedule deletion"
       danger
       confirmText={user.email}

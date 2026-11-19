@@ -82,7 +82,7 @@ _Implemented in M1 (`apps/api/src/auth`), covered by `apps/api/test/auth.e2e-spe
 
 ## 9. Backups
 
-- Nightly `pg_dump` → compressed → encrypted with `age` (public key on server, private key offline with founders) → uploaded to a separate R2 bucket / Backblaze B2 with 30-day retention. Monthly restore test.
+- Nightly `pg_dump` → compressed → encrypted with `age` (public key on server, private key offline with founders) → uploaded to a separate R2 bucket / Backblaze B2 with 30-day retention. Monthly restore test. _Implemented in M10:_ `apps/api/scripts/backup` streams the dump into age (no plaintext on disk), and the restore drill authenticates the whole file before touching a database — see [RUNBOOKS.md](RUNBOOKS.md) §1.
 - Backups contain only ciphertext for content, but still include emails and metadata, hence encryption.
 
 ## 10. Abuse & safety
@@ -93,9 +93,9 @@ _Implemented in M1 (`apps/api/src/auth`), covered by `apps/api/test/auth.e2e-spe
 
 ## 11. Security testing plan
 
-- Unit/integration: auth flows, token rotation/reuse, IDOR matrix, admin-route forbidden-field test, rate limits.
+- Unit/integration: auth flows, token rotation/reuse, IDOR matrix, admin-route forbidden-field test, rate limits, account deletion, HTTP hardening (headers, CORS, error envelope, body size — `apps/api/test/security-headers.e2e-spec.ts`).
 - Crypto: test vectors cross-platform, tamper tests (ENCRYPTION §11).
-- DAST: OWASP ZAP baseline scan against staging in CI (weekly).
+- DAST: OWASP ZAP baseline scan against staging in CI (weekly) — `.github/workflows/zap.yml`, enabled by setting the `ZAP_TARGET_URL` repository variable; accepted findings with reasons in `.zap/rules.tsv`.
 - Dependency & secret scanning in CI.
 - Pre-launch: external pentest + crypto review (budget ~$3–8k, or a focused review of `@limy/crypto` + key flows at minimum).
 

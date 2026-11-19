@@ -4,6 +4,14 @@ All notable changes to Limy are documented here. Format: [Keep a Changelog](http
 
 ## [Unreleased]
 
+### Added — Milestone 10, part 1 (deletion, legal, backups, hardening)
+
+- Account deletion: Settings → Delete account (password or a recent sign-in, typed confirmation) deletes at once — leaves the couple space (partner renews the key), deletes photo objects, notes, reactions and the account; the partner keeps their own memories; a confirmation email follows. Admin-scheduled deletions are purged by an hourly job after 7 days (`DELETION_GRACE_DAYS`); the admin page shows the date. 4 e2e tests.
+- Privacy policy and terms of use in the app (Settings, and linked from sign-up with the 16+ age line), written to match the actual data flows; legal review checklist in `docs/legal/README.md`.
+- Encrypted database backups: `pnpm --filter @limy/api backup` (pg_dump streamed into age, uploaded to a separate bucket, retention), `backup:restore` with a monthly `--test` drill that authenticates the whole file before restoring, `backup:keygen`. The API image now ships the Postgres 16 client.
+- `docs/RUNBOOKS.md`: backups and restores, deploy/rollback, incidents, key rotation, people's requests.
+- HTTP hardening e2e tests (security headers, CORS allow-list, error envelope, body size) and a weekly OWASP ZAP baseline workflow for staging.
+
 ### Added — Milestone 9 (admin dashboard)
 
 - API admin realm (`/v1/admin`): separate admin accounts and HttpOnly session cookie (30 min idle / 12 h), password + TOTP login with one-time codes and per-account lockout, invite/reset by one-time enrolment link, `admin:create` CLI for the first admin, TOTP secrets sealed with `ADMIN_TOTP_ENC_KEY`. Role-based access (Super admin / Support / Analyst) that fails closed.

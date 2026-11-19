@@ -1,0 +1,2 @@
+10049	IGNORE	(Non-storable content) API responses are deliberately not cacheable
+10027	IGNORE	(Information disclosure - suspicious comments) applies to HTML pages, not this JSON API

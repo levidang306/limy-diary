@@ -1,4 +1,5 @@
 import { PASSWORD_MIN } from '@limy/contracts';
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
@@ -85,6 +86,27 @@ export default function SignUp() {
         error={apiError?.fieldError('password')}
         onSubmitEditing={submit}
       />
+      <Text variant="caption" color="textMuted" center>
+        By creating an account you agree to the{' '}
+        <Text
+          variant="caption"
+          color="primary"
+          onPress={() => router.push('/terms')}
+          accessibilityRole="link"
+        >
+          Terms of use
+        </Text>{' '}
+        and the{' '}
+        <Text
+          variant="caption"
+          color="primary"
+          onPress={() => router.push('/privacy')}
+          accessibilityRole="link"
+        >
+          Privacy policy
+        </Text>
+        . You must be 16 or older.
+      </Text>
       <Button label="Create account" onPress={submit} loading={busy} />
       <Text variant="caption" color="textMuted" center>
         This password signs you in. You’ll also set a separate diary passphrase that only you know.

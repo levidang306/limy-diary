@@ -72,6 +72,7 @@ export interface TestContext {
     patch: (url: string) => request.Test;
     put: (url: string) => request.Test;
     delete: (url: string) => request.Test;
+    options: (url: string) => request.Test;
   };
 }
 
@@ -117,6 +118,7 @@ export async function createTestApp(): Promise<TestContext> {
       patch: (url: string) => wrap(request(server).patch(url)),
       put: (url: string) => wrap(request(server).put(url)),
       delete: (url: string) => wrap(request(server).delete(url)),
+      options: (url: string) => wrap(request(server).options(url)),
     };
   };
   return { app, prisma, outbox, google, push, http };

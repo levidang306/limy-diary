@@ -100,10 +100,19 @@ export default function ProfileScreen() {
           <Row title="Change password" detail="Your login password" href="/profile/password" />
         ) : null}
         <Row
+          title="Delete account"
+          detail="Remove your account and diary for good"
+          href="/profile/delete-account"
+        />
+        <Row
           title="Report a problem"
           detail="Tell the Limy team about a bug, your account or your safety"
           href="/profile/report"
         />
+      </Card>
+      <Card style={{ paddingVertical: spacing.xs }}>
+        <Row title="Privacy policy" detail="What Limy can and can’t see" href="/privacy" />
+        <Row title="Terms of use" detail="The agreement between you and Limy" href="/terms" />
       </Card>
       {LABS_ENABLED ? (
         <Card muted style={{ paddingVertical: spacing.xs }}>

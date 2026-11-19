@@ -1,0 +1,27 @@
+name: ZAP baseline
+
+# Weekly passive scan of staging (SECURITY §11). Set the repository variable ZAP_TARGET_URL
+# (e.g. https://api.staging.limy.app/v1/health/live) to enable it; the job is skipped otherwise.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap:
+    if: ${{ vars.ZAP_TARGET_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZAP baseline scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ vars.ZAP_TARGET_URL }}
+          rules_file_name: .zap/rules.tsv
+          fail_action: true
+          allow_issue_writing: true
