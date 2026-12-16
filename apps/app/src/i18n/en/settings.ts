@@ -15,6 +15,24 @@ export default {
     writeToday: 'Write today’s entry',
     emptyTitle: 'Nothing written yet',
     emptyBody: 'Your first entry will appear here. Private by default — always.',
+    dailyIdeaTag: 'TODAY’S IDEA',
+    writeAboutIdea: 'Write about this',
+    anotherIdea: 'Another idea',
+    onThisDayTag: 'ON THIS DAY',
+    reliveMemory: 'Relive this memory',
+    yearsAgo: {
+      one: '{count} year ago today',
+      other: '{count} years ago today',
+    },
+    monthsAgo: {
+      one: '{count} month ago today',
+      other: '{count} months ago today',
+    },
+    milestones: {
+      reachedToday: '🎉 Today is your {milestone} together!',
+      upcoming: '💖 {count} days until your {milestone}!',
+      upcomingTomorrow: '💖 Tomorrow is your {milestone}!',
+    },
   },
 
   profile: {

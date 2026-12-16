@@ -91,6 +91,28 @@ export default {
     camera: 'Camera',
     uploading: { one: 'Uploading {count} photo…', other: 'Uploading {count} photos…' },
     saveDraft: 'Save as draft',
+    prompts: {
+      tag: 'TODAY’S IDEA',
+      needIdea: 'Need an idea to start?',
+      useIdea: 'Use this idea',
+      anotherIdea: 'Another idea',
+      hide: 'Hide suggestion',
+      show: 'Show idea',
+      categories: {
+        daily: 'Daily',
+        memory: 'Memories',
+        gratitude: 'Gratitude',
+        deep: 'Deep',
+        fun: 'Fun',
+      },
+    },
+    dictation: {
+      buttonStart: 'Dictate',
+      buttonStop: 'Stop dictating',
+      listening: 'Listening… speak to write',
+      notSupported: 'Voice dictation is not supported in this browser.',
+      permissionDenied: 'Microphone permission was denied.',
+    },
     notices: {
       staleLocal:
         'You have unsent changes on this device. Saving will replace the newer server copy.',

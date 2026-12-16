@@ -16,6 +16,22 @@ const vi: Messages['settings'] = {
     writeToday: 'Viết nhật ký hôm nay',
     emptyTitle: 'Chưa có trang nào',
     emptyBody: 'Trang nhật ký đầu tiên của bạn sẽ hiện ở đây. Luôn riêng tư — mặc định là vậy.',
+    dailyIdeaTag: 'GỢI Ý HÔM NAY',
+    writeAboutIdea: 'Viết về điều này',
+    anotherIdea: 'Gợi ý khác',
+    onThisDayTag: 'NGÀY NÀY NĂM XƯA',
+    reliveMemory: 'Xem lại kỷ niệm này',
+    yearsAgo: {
+      other: '{count} năm trước vào ngày này',
+    },
+    monthsAgo: {
+      other: '{count} tháng trước vào ngày này',
+    },
+    milestones: {
+      reachedToday: '🎉 Hôm nay là kỷ niệm {milestone} bên nhau!',
+      upcoming: '💖 Còn {count} ngày nữa là {milestone}!',
+      upcomingTomorrow: '💖 Ngày mai là kỷ niệm {milestone}!',
+    },
   },
 
   profile: {

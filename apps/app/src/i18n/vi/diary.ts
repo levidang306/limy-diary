@@ -93,6 +93,28 @@ const vi: Messages['diary'] = {
     camera: 'Máy ảnh',
     uploading: { other: 'Đang tải lên {count} ảnh…' },
     saveDraft: 'Lưu bản nháp',
+    prompts: {
+      tag: 'GỢI Ý HÔM NAY',
+      needIdea: 'Bạn cần ý tưởng để bắt đầu?',
+      useIdea: 'Dùng gợi ý này',
+      anotherIdea: 'Gợi ý khác',
+      hide: 'Ẩn gợi ý',
+      show: 'Hiện gợi ý',
+      categories: {
+        daily: 'Hằng ngày',
+        memory: 'Kỷ niệm',
+        gratitude: 'Biết ơn',
+        deep: 'Gắn kết',
+        fun: 'Vui vẻ',
+      },
+    },
+    dictation: {
+      buttonStart: 'Nói để viết',
+      buttonStop: 'Dừng ghi âm',
+      listening: 'Đang lắng nghe… hãy nói điều bạn nghĩ',
+      notSupported: 'Trình duyệt chưa hỗ trợ nhận diện giọng nói.',
+      permissionDenied: 'Quyền truy cập micro đã bị từ chối.',
+    },
     notices: {
       staleLocal:
         'Bạn có thay đổi chưa gửi trên thiết bị này. Nếu lưu, bản mới hơn trên máy chủ sẽ bị thay thế.',

@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { findOnThisDayEntries, type ResurfacedMemory } from '@limy/contracts';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/button';
@@ -8,9 +9,12 @@ import { Text } from '@/components/text';
 import { VerifyEmailBanner } from '@/components/verify-email-banner';
 import { useAuth } from '@/auth/auth-context';
 import { CoupleCard } from '@/components/couple-card';
+import { DailyPromptCard } from '@/components/daily-prompt-card';
 import { EntryCard } from '@/components/entry-card';
+import { OnThisDayCard } from '@/components/on-this-day-card';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
 import { useI18n } from '@/i18n';
+import { today } from '@/lib/dates';
 
 function greetingKey(d = new Date()) {
   const h = d.getHours();
@@ -26,11 +30,23 @@ export default function HomeScreen() {
   const { t } = useI18n();
   const diary = useDiary();
   const [recent, setRecent] = useState<DiaryEntry[] | null>(null);
+  const [onThisDayMemory, setOnThisDayMemory] = useState<ResurfacedMemory<DiaryEntry> | null>(null);
+
   useEffect(() => {
     let cancelled = false;
     diary.listRecent(3, 'ALL').then(
       (r) => !cancelled && setRecent(r),
       () => !cancelled && setRecent([]),
+    );
+    diary.listAll('ALL').then(
+      (all) => {
+        if (cancelled) return;
+        const matches = findOnThisDayEntries(all, today());
+        setOnThisDayMemory(matches[0] ?? null);
+      },
+      () => {
+        if (!cancelled) setOnThisDayMemory(null);
+      },
     );
     return () => {
       cancelled = true;
@@ -46,6 +62,8 @@ export default function HomeScreen() {
     >
       <VerifyEmailBanner />
       <CoupleCard />
+      {onThisDayMemory ? <OnThisDayCard memory={onThisDayMemory} /> : null}
+      <DailyPromptCard />
 
       {recent && recent.length > 0 ? (
         <>

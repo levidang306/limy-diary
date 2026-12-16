@@ -4,6 +4,10 @@ import {
   type EntryScope,
   type EntryPayload,
   type PayloadMedia,
+  getDailyPrompt,
+  getPromptById,
+  getPromptText,
+  type CouplePrompt,
 } from '@limy/contracts';
 import type { MoodId } from '@limy/design';
 import { Image } from 'expo-image';
@@ -14,6 +18,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, TextInput, View } f
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
+import { DailyPromptCard } from '@/components/daily-prompt-card';
 import { MoodPicker } from '@/components/mood-picker';
 import { Notice } from '@/components/notice';
 import { EncryptedImage } from '@/components/photo-thumb';
@@ -70,7 +75,12 @@ interface EditorPhoto {
  * EXIF, encrypted with a key derived from this entry's key and uploaded straight to storage.
  */
 export default function WriteEntry() {
-  const params = useLocalSearchParams<{ id?: string; date?: string; scope?: string }>();
+  const params = useLocalSearchParams<{
+    id?: string;
+    date?: string;
+    scope?: string;
+    promptId?: string;
+  }>();
   const { c } = useTheme();
   const { t, locale } = useI18n();
   const diary = useDiary();
@@ -95,6 +105,23 @@ export default function WriteEntry() {
   const [savedLocallyAt, setSavedLocallyAt] = useState<Date | null>(null);
   const dirty = useRef(false);
   const isExisting = useRef(false);
+
+  // Daily Idea & Speech Dictation support
+  const [prompt, setPrompt] = useState<CouplePrompt>(() => {
+    if (params.promptId) {
+      const p = getPromptById(params.promptId);
+      if (p) return p;
+    }
+    return getDailyPrompt();
+  });
+  const [showPromptBanner, setShowPromptBanner] = useState(() => !params.id);
+  const [isListening, setIsListening] = useState(false);
+  const recognitionRef = useRef<any>(null);
+
+  const speechSupported =
+    Platform.OS === 'web' &&
+    typeof window !== 'undefined' &&
+    !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
 
   // Load: unsent local edits win over the server copy (they're newer by definition).
   useEffect(() => {
@@ -133,6 +160,11 @@ export default function WriteEntry() {
             remote: remote.get(m.id),
           })),
         );
+      } else if (params.promptId && !params.id) {
+        const p = getPromptById(params.promptId);
+        if (p) {
+          setTitle(getPromptText(p, locale));
+        }
       }
       const day = local?.occurredOn ?? server?.occurredOn;
       if (day) {
@@ -198,6 +230,81 @@ export default function WriteEntry() {
       dirty.current = true;
       setter(v);
     };
+
+  const handleUsePrompt = useCallback(
+    (p: CouplePrompt) => {
+      const promptText = getPromptText(p, locale);
+      dirty.current = true;
+      if (!title.trim()) {
+        setTitle(promptText);
+      } else if (!body.trim()) {
+        setBody(`💡 ${promptText}\n\n`);
+      } else {
+        setBody((prev) => `${prev.trimEnd()}\n\n💡 ${promptText}\n`);
+      }
+    },
+    [title, body, locale],
+  );
+
+  const toggleDictation = useCallback(() => {
+    if (!speechSupported) {
+      setNotice({ tone: 'info', text: t('diary.write.dictation.notSupported') });
+      return;
+    }
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop();
+      } catch {}
+      setIsListening(false);
+      return;
+    }
+    try {
+      const SpeechClass = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+      const recognition = new SpeechClass();
+      recognition.lang = locale?.toLowerCase().startsWith('vi') ? 'vi-VN' : 'en-US';
+      recognition.continuous = true;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        setIsListening(true);
+      };
+      recognition.onresult = (event: any) => {
+        let finalTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          if (event.results[i]?.isFinal) {
+            finalTranscript += event.results[i][0]?.transcript ?? '';
+          }
+        }
+        if (finalTranscript.trim()) {
+          dirty.current = true;
+          setBody((prev) => (prev ? `${prev.trimEnd()} ${finalTranscript.trim()}` : finalTranscript.trim()));
+        }
+      };
+      recognition.onerror = (e: any) => {
+        setIsListening(false);
+        if (e.error === 'not-allowed') {
+          setNotice({ tone: 'error', text: t('diary.write.dictation.permissionDenied') });
+        }
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+      recognitionRef.current = recognition;
+      recognition.start();
+    } catch {
+      setIsListening(false);
+    }
+  }, [speechSupported, isListening, locale, t]);
+
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {}
+      }
+    };
+  }, []);
 
   const updatePhoto = (pid: string, patch: Partial<EditorPhoto>) =>
     setPhotos((list) => list.map((p) => (p.id === pid ? { ...p, ...patch } : p)));
@@ -437,6 +544,27 @@ export default function WriteEntry() {
         <MoodPicker value={mood} onChange={edit(setMood)} />
       </View>
 
+      {showPromptBanner ? (
+        <DailyPromptCard
+          initialPrompt={prompt}
+          variant="writer"
+          onUsePrompt={handleUsePrompt}
+          onSelectPrompt={setPrompt}
+          onDismiss={() => setShowPromptBanner(false)}
+        />
+      ) : (
+        <Pressable
+          onPress={() => setShowPromptBanner(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('diary.write.prompts.show')}
+          style={styles.promptToggle}
+        >
+          <Text variant="caption" color="primary">
+            💡 {t('diary.write.prompts.show')}
+          </Text>
+        </Pressable>
+      )}
+
       <Card>
         <TextInput
           value={title}
@@ -458,16 +586,50 @@ export default function WriteEntry() {
           autoFocus={Platform.OS === 'web' && !isExisting.current}
           style={[styles.body, { color: c.text, fontFamily: fonts.sans, borderTopColor: c.border }]}
         />
-        <Text variant="caption" color="textMuted">
-          {savedLocallyAt
-            ? t('diary.write.savedOnDevice', {
-                time: savedLocallyAt.toLocaleTimeString(locale, {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                }),
-              })
-            : ' '}
-        </Text>
+        <View style={styles.editorFooter}>
+          <Text variant="caption" color="textMuted">
+            {savedLocallyAt
+              ? t('diary.write.savedOnDevice', {
+                  time: savedLocallyAt.toLocaleTimeString(locale, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  }),
+                })
+              : ' '}
+          </Text>
+
+          {speechSupported ? (
+            <Pressable
+              onPress={toggleDictation}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isListening
+                  ? t('diary.write.dictation.buttonStop')
+                  : t('diary.write.dictation.buttonStart')
+              }
+              hitSlop={6}
+              style={[
+                styles.dictationChip,
+                {
+                  backgroundColor: isListening ? c.primarySoft : c.surfaceMuted,
+                  borderColor: isListening ? c.primary : c.border,
+                },
+              ]}
+            >
+              <Text
+                variant="caption"
+                style={{
+                  color: isListening ? c.primary : c.text,
+                  fontWeight: isListening ? '600' : '400',
+                }}
+              >
+                {isListening
+                  ? `⏹ ${t('diary.write.dictation.listening')}`
+                  : `🎙️ ${t('diary.write.dictation.buttonStart')}`}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       </Card>
 
       <Card>
@@ -657,4 +819,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
   },
   photoButtons: { flexDirection: 'row', gap: spacing.sm },
+  promptToggle: {
+    alignSelf: 'flex-start',
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.pill,
+  },
+  editorFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingTop: spacing.xs,
+  },
+  dictationChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    gap: 4,
+  },
 });

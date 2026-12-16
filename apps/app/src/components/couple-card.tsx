@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { keysResponseSchema } from '@limy/contracts';
+import { getUpcomingMilestone, keysResponseSchema } from '@limy/contracts';
 import { createCoupleCrypto } from '@limy/crypto';
 import { useEffect, useState } from 'react';
 import { Platform, Share, StyleSheet, View } from 'react-native';
@@ -188,6 +188,7 @@ function ActiveCouple({
 }) {
   const { user } = useAuth();
   const { t, locale } = useI18n();
+  const { c } = useTheme();
   const couple = useCouple();
   if (!couple.partner) {
     const code = couple.myInviteCode;
@@ -244,6 +245,11 @@ function ActiveCouple({
   }
 
   const days = daysTogether(couple.profile.startDate);
+  const milestone = days ? getUpcomingMilestone(days) : null;
+  const milestoneLabel = locale.toLowerCase().startsWith('vi')
+    ? milestone?.labelVi
+    : milestone?.labelEn;
+
   return (
     <Card>
       <Avatars me={user?.displayName} partner={couple.partner.displayName} />
@@ -255,15 +261,37 @@ function ActiveCouple({
           })}
       </Text>
       {days ? (
-        <Text
-          variant="display"
-          color="primary"
-          center
-          accessibilityLabel={t('settings.coupleCard.togetherA11y', { count: days })}
-        >
-          {formatNumber(days, locale)}
-          <Text color="textMuted">{t('settings.coupleCard.daysTogether', { count: days })}</Text>
-        </Text>
+        <>
+          <Text
+            variant="display"
+            color="primary"
+            center
+            accessibilityLabel={t('settings.coupleCard.togetherA11y', { count: days })}
+          >
+            {formatNumber(days, locale)}
+            <Text color="textMuted">{t('settings.coupleCard.daysTogether', { count: days })}</Text>
+          </Text>
+          {milestone?.isToday ? (
+            <View style={[styles.milestonePill, { backgroundColor: c.primarySoft }]}>
+              <Text variant="caption" color="primary" style={{ fontWeight: '600' }} center>
+                {t('settings.home.milestones.reachedToday', { milestone: milestoneLabel ?? '' })}
+              </Text>
+            </View>
+          ) : milestone && milestone.daysRemaining <= 30 ? (
+            <View style={[styles.milestonePill, { backgroundColor: c.surfaceMuted }]}>
+              <Text variant="caption" color="textMuted" center>
+                {milestone.daysRemaining === 1
+                  ? t('settings.home.milestones.upcomingTomorrow', {
+                      milestone: milestoneLabel ?? '',
+                    })
+                  : t('settings.home.milestones.upcoming', {
+                      count: milestone.daysRemaining,
+                      milestone: milestoneLabel ?? '',
+                    })}
+              </Text>
+            </View>
+          ) : null}
+        </>
       ) : (
         <Button
           label={t('settings.coupleCard.addStartDate')}
@@ -310,4 +338,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dashed: { borderWidth: 2, borderStyle: 'dashed' },
+  milestonePill: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    alignSelf: 'center',
+    marginTop: spacing.xs,
+  },
 });
