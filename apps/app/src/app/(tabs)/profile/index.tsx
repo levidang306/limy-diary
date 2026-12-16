@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { useBilling } from '@/billing/billing-store';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { CoupleAvatar } from '@/components/couple-avatar';
@@ -49,6 +50,7 @@ export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const { t, locale } = useI18n();
   const rituals = useRituals();
+  const billing = useBilling();
   const [signingOut, setSigningOut] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
@@ -142,6 +144,11 @@ export default function ProfileScreen() {
       <VerifyEmailBanner />
 
       <Card style={{ paddingVertical: spacing.xs }}>
+        <Row
+          title={`${t('dating.billing.navTitle')} · ${t(`dating.billing.tiers.${billing.tier}.name` as const)}`}
+          detail={t('dating.billing.navDetail')}
+          href={'/profile/billing' as Href}
+        />
         <Row
           title={t('rituals.space.title')}
           detail={t('rituals.space.subtitle')}

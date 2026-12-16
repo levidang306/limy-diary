@@ -601,3 +601,149 @@ model AdminAuditLog {
   @@index([targetId])
   @@index([createdAt])
 }
+
+// ---- Date Planner, Saved Spots & Partner Notes (E2EE with CSK) ------------------------
+
+enum PlaceStatus {
+  WISHLIST
+  VISITED
+}
+
+enum DatePlanStatus {
+  PLANNED
+  DONE
+}
+
+enum PartnerNoteCategory {
+  FOOD
+  SIZES
+  DISLIKES
+  WISHLIST
+  CARE
+}
+
+model CouplePlace {
+  id            String      @id @db.Uuid
+  coupleSpaceId String      @db.Uuid
+  createdById   String      @db.Uuid
+  cityCode      String      @default("HCM") @db.VarChar(12)
+  status        PlaceStatus @default(WISHLIST)
+  visitedAt     DateTime?   @db.Date
+  linkedEntryId String?     @db.Uuid
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([coupleSpaceId, cityCode, status])
+}
+
+model DatePlan {
+  id            String         @id @db.Uuid
+  coupleSpaceId String         @db.Uuid
+  createdById   String         @db.Uuid
+  plannedDate   DateTime       @db.Date
+  status        DatePlanStatus @default(PLANNED)
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([coupleSpaceId, plannedDate(sort: Desc)])
+}
+
+model PartnerNote {
+  id            String              @id @db.Uuid
+  coupleSpaceId String              @db.Uuid
+  authorId      String              @db.Uuid
+  subjectUserId String              @db.Uuid
+  category      PartnerNoteCategory
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([coupleSpaceId, subjectUserId, category])
+}
+
+// ---- Vietnam Subscriptions & Local Payment Orders (VietQR / MoMo / VNPay) -------------
+
+enum SubscriptionTier {
+  FREE
+  PLUS
+  ULTRA
+}
+
+enum BillingCycle {
+  MONTHLY
+  YEARLY
+}
+
+enum PaymentProvider {
+  VIETQR
+  MOMO
+  VNPAY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum PaymentOrderStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+}
+
+model Subscription {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  ownerUserId   String             @unique @db.Uuid
+  coupleSpaceId String?            @db.Uuid
+  tier          SubscriptionTier   @default(FREE)
+  cycle         BillingCycle       @default(MONTHLY)
+  status        SubscriptionStatus @default(ACTIVE)
+  provider      PaymentProvider?
+  startsAt      DateTime           @default(now())
+  expiresAt     DateTime
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([coupleSpaceId, status])
+}
+
+model PaymentOrder {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  orderCode     String             @unique @db.VarChar(24)
+  userId        String             @db.Uuid
+  coupleSpaceId String?            @db.Uuid
+  tier          SubscriptionTier
+  cycle         BillingCycle
+  amountVnd     Int
+  provider      PaymentProvider
+  status        PaymentOrderStatus @default(PENDING)
+  sandboxMode   Boolean            @default(false)
+  qrPayload     String?
+  checkoutUrl   String?
+  expiresAt     DateTime
+  paidAt        DateTime?
+  createdAt     DateTime           @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, expiresAt])
+}
+
+model BillingWebhookEvent {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  provider     PaymentProvider
+  providerTxId String          @unique @db.VarChar(120)
+  orderCode    String          @db.VarChar(24)
+  amountVnd    Int
+  receivedAt   DateTime        @default(now())
+
+  @@index([orderCode])
+}
+

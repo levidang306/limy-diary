@@ -7,6 +7,7 @@ import enMemories from './en/memories';
 import enRituals from './en/rituals';
 import enSettings from './en/settings';
 import enWidgets from './en/widgets';
+import enDating from './en/dating';
 import viAuth from './vi/auth';
 import viCommon from './vi/common';
 import viDiary from './vi/diary';
@@ -15,12 +16,13 @@ import viMemories from './vi/memories';
 import viRituals from './vi/rituals';
 import viSettings from './vi/settings';
 import viWidgets from './vi/widgets';
+import viDating from './vi/dating';
 
 /**
  * Namespaces: common (shared words, nav), errors (API error codes), auth (sign-in, onboarding,
  * unlock, join), diary (write/read/calendar/social), memories (timeline, book, film), rituals
  * (daily questions, mood pulse, love notes, countdowns, bucket list, time capsules, voice, avatars),
- * settings (profile, couple, devices, report, delete, home).
+ * settings (profile, couple, devices, report, delete, home), dating (spots, plans, handbook, billing).
  */
 export const en = {
   common: enCommon,
@@ -31,6 +33,7 @@ export const en = {
   rituals: enRituals,
   settings: enSettings,
   widgets: enWidgets,
+  dating: enDating,
 };
 
 type Widen<T> = T extends string
@@ -51,4 +54,5 @@ export const vi: Messages = {
   rituals: viRituals,
   settings: viSettings,
   widgets: viWidgets,
+  dating: viDating,
 };

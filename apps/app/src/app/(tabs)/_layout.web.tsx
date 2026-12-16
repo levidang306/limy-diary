@@ -47,7 +47,7 @@ const ITEMS: Item[] = [
     href: '/profile',
     label: 'common.nav.settings',
     icon: 'settings',
-    match: (p) => p === '/profile',
+    match: (p) => p.startsWith('/profile') && !p.startsWith('/profile/export'),
   },
 ];
 

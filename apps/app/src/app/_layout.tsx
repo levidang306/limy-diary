@@ -13,7 +13,9 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { AuthProvider, useAuth } from '@/auth/auth-context';
 import { KeysProvider, useKeys } from '@/auth/keys-context';
 import { I18nSync, useI18n } from '@/i18n';
+import { BillingProvider } from '@/billing/billing-store';
 import { CoupleProvider } from '@/couple/couple-store';
+import { DatingProvider } from '@/dating/dating-store';
 import { DiaryProvider } from '@/diary/diary-store';
 import { installFocusStyle } from '@/lib/focus-style';
 import { capturePendingInviteFromUrl } from '@/lib/pending-invite';
@@ -31,15 +33,19 @@ export default function RootLayout() {
     <AuthProvider>
       <I18nSync>
         <KeysProvider>
-          {/* The diary & rituals need the couple key to open shared content. */}
+          {/* The diary, rituals, dating hub & billing share the couple key and subscription state. */}
           <CoupleProvider>
-            <DiaryProvider>
-              <RitualsProvider>
-                <WidgetProvider>
-                  <RootNavigator />
-                </WidgetProvider>
-              </RitualsProvider>
-            </DiaryProvider>
+            <BillingProvider>
+              <DiaryProvider>
+                <RitualsProvider>
+                  <DatingProvider>
+                    <WidgetProvider>
+                      <RootNavigator />
+                    </WidgetProvider>
+                  </DatingProvider>
+                </RitualsProvider>
+              </DiaryProvider>
+            </BillingProvider>
           </CoupleProvider>
         </KeysProvider>
       </I18nSync>

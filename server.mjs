@@ -18,6 +18,19 @@ import {
   listProviderStatuses,
   renderOAuthCallbackHtml,
 } from './server/oauth.mjs';
+import {
+  FREE_LIMITS,
+  VND_PRICES,
+  buildVietQrPayload,
+  computeSubscriptionExpiry,
+  generateOrderCode,
+  getProviderConfigStatus,
+  getWebhookSecret,
+  signHmacSha256,
+  signVNPay,
+  verifyHmacSha256,
+  verifyVNPaySignature,
+} from './server/billing.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.join(root, 'apps', 'app', 'dist');
@@ -71,6 +84,12 @@ const state = {
   milestones: new Map(), // milestoneId -> MilestoneRecord
   bucketItems: new Map(), // bucketId -> BucketRecord
   capsules: new Map(), // capsuleId -> CapsuleRecord
+  places: new Map(), // placeId -> CouplePlaceRecord
+  datePlans: new Map(), // planId -> DatePlanRecord
+  partnerNotes: new Map(), // noteId -> PartnerNoteRecord
+  subscriptions: new Map(), // userId -> SubscriptionRecord
+  paymentOrders: new Map(), // orderCode -> PaymentOrderRecord
+  billingWebhookEvents: new Set(), // `${provider}:${providerTxId}` for idempotency
   pushDevices: new Map(), // `${userId}:${token}` -> device
   reports: [],
 };
@@ -469,6 +488,165 @@ function requireCouple(userId) {
   return space;
 }
 
+const TIER_RANK = { FREE: 0, PLUS: 1, ULTRA: 2 };
+const MB = 1024 * 1024;
+const GB = 1024 * MB;
+
+function planLimitsFor(tier) {
+  if (tier === 'ULTRA') {
+    return {
+      maxPlaces: null,
+      maxMonthlyPlans: null,
+      maxDailySpins: null,
+      maxPartnerNotes: null,
+      maxPhotosPerEntry: null,
+      storageQuotaBytes: 100 * GB,
+      allCuratedSpots: true,
+      allHandbookGuides: true,
+      dateTemplates: true,
+      allWidgets: true,
+      premiumBookExport: true,
+    };
+  }
+  if (tier === 'PLUS') {
+    return {
+      maxPlaces: null,
+      maxMonthlyPlans: null,
+      maxDailySpins: null,
+      maxPartnerNotes: null,
+      maxPhotosPerEntry: 10,
+      storageQuotaBytes: 10 * GB,
+      allCuratedSpots: true,
+      allHandbookGuides: true,
+      dateTemplates: false,
+      allWidgets: true,
+      premiumBookExport: false,
+    };
+  }
+  return {
+    maxPlaces: FREE_LIMITS.places,
+    maxMonthlyPlans: FREE_LIMITS.monthlyPlans,
+    maxDailySpins: 3,
+    maxPartnerNotes: FREE_LIMITS.partnerNotes,
+    maxPhotosPerEntry: 3,
+    storageQuotaBytes: 500 * MB,
+    allCuratedSpots: false,
+    allHandbookGuides: false,
+    dateTemplates: false,
+    allWidgets: false,
+    premiumBookExport: false,
+  };
+}
+
+function getActiveSubForUser(userId) {
+  const sub = state.subscriptions.get(userId);
+  if (!sub) return null;
+  if (sub.status === 'EXPIRED') return null;
+  if (new Date(sub.expiresAt).getTime() <= Date.now()) {
+    sub.status = 'EXPIRED';
+    return null;
+  }
+  return sub;
+}
+
+function datingScopeId(userId) {
+  const space = userCouple(userId);
+  return space ? space.id : userId;
+}
+
+function getBillingUsage(userId) {
+  const scopeId = datingScopeId(userId);
+  const currentMonth = todayIso().slice(0, 7);
+  let placesCount = 0;
+  for (const pl of state.places.values()) {
+    if (pl.coupleSpaceId === scopeId || pl.createdById === userId) placesCount += 1;
+  }
+  let monthlyPlansCount = 0;
+  for (const dp of state.datePlans.values()) {
+    if (
+      (dp.coupleSpaceId === scopeId || dp.createdById === userId) &&
+      String(dp.createdAt || '').slice(0, 7) === currentMonth
+    ) {
+      monthlyPlansCount += 1;
+    }
+  }
+  let partnerNotesCount = 0;
+  for (const pn of state.partnerNotes.values()) {
+    if (pn.coupleSpaceId === scopeId || pn.authorId === userId) partnerNotesCount += 1;
+  }
+  return { placesCount, monthlyPlansCount, partnerNotesCount };
+}
+
+function resolveSubscriptionSnapshot(userId) {
+  const mySub = getActiveSubForUser(userId);
+  const space = userCouple(userId);
+  const partnerMember = space ? space.members.find((m) => m.userId !== userId) : null;
+  const partnerSub = partnerMember ? getActiveSubForUser(partnerMember.userId) : null;
+
+  const myTier = mySub?.tier || 'FREE';
+  const partnerTier = partnerSub?.tier || 'FREE';
+  const partnerWins = TIER_RANK[partnerTier] > TIER_RANK[myTier];
+  const effectiveTier = partnerWins ? partnerTier : myTier;
+  const activeSub = partnerWins ? partnerSub : mySub;
+  const partnerUser = partnerWins && partnerMember ? state.users.get(partnerMember.userId) : null;
+
+  const recentOrders = [...state.paymentOrders.values()]
+    .filter((o) => o.userId === userId || (space && o.coupleSpaceId === space.id))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 10);
+
+  return {
+    effectiveTier,
+    myTier,
+    partnerTier,
+    unlockedByPartnerName: partnerWins ? partnerUser?.displayName || 'Partner' : null,
+    cycle: activeSub?.cycle ?? null,
+    status: activeSub?.status ?? 'ACTIVE',
+    provider: activeSub?.provider ?? null,
+    startsAt: activeSub?.startsAt ?? null,
+    expiresAt: activeSub?.expiresAt ?? null,
+    limits: planLimitsFor(effectiveTier),
+    usage: getBillingUsage(userId),
+    recentOrders,
+  };
+}
+
+function activateOrderFromWebhook({ provider, providerTxId, orderCode, amountVnd }) {
+  const idempKey = `${provider}:${providerTxId}`;
+  const order = state.paymentOrders.get(orderCode);
+  if (!order) throw httpErr(404, 'ORDER_NOT_FOUND', 'Payment order not found');
+  if (state.billingWebhookEvents.has(idempKey) || order.status === 'PAID') {
+    return { alreadyProcessed: true, order };
+  }
+  if (Number(amountVnd) !== Number(order.amountVnd)) {
+    throw httpErr(400, 'AMOUNT_MISMATCH', 'Webhook amount does not match order amount');
+  }
+  state.billingWebhookEvents.add(idempKey);
+  const paidAt = nowIso();
+  order.status = 'PAID';
+  order.paidAt = paidAt;
+
+  const existing = getActiveSubForUser(order.userId);
+  const baseDate =
+    existing && existing.tier === order.tier && new Date(existing.expiresAt).getTime() > Date.now()
+      ? new Date(existing.expiresAt)
+      : new Date();
+  const expiresAt = computeSubscriptionExpiry(baseDate, order.cycle).toISOString();
+  const space = userCouple(order.userId);
+  state.subscriptions.set(order.userId, {
+    id: existing?.id || uuid(),
+    ownerUserId: order.userId,
+    coupleSpaceId: space?.id ?? null,
+    tier: order.tier,
+    cycle: order.cycle,
+    status: 'ACTIVE',
+    provider: order.provider,
+    startsAt: existing?.startsAt || paidAt,
+    expiresAt,
+  });
+  return { alreadyProcessed: false, order };
+}
+
 function buildDailyQuestionStatus(space, promptDate, userId, fallbackPromptId) {
   const my = state.dailyAnswers.get(`${space.id}:${promptDate}:${userId}`) || null;
   const partnerMember = space.members.find((m) => m.userId !== userId) || null;
@@ -516,6 +694,77 @@ async function handleApi(req, res, url) {
       signupsOpen: true,
       maintenanceMessage: null,
       features: { memoryFilms: true },
+    });
+  }
+
+  // ---- Billing Public Catalog & Signed Payment Webhooks (VietQR / MoMo / VNPay) ----
+  if (method === 'GET' && p === '/v1/billing/plans') {
+    const providerCfg = getProviderConfigStatus();
+    return sendJson(res, 200, {
+      currency: 'VND',
+      couplePass: true,
+      providers: [providerCfg.VIETQR, providerCfg.MOMO, providerCfg.VNPAY],
+      plans: [
+        { tier: 'FREE', monthlyVnd: 0, yearlyVnd: 0, yearlyDiscountPct: 0, limits: planLimitsFor('FREE') },
+        {
+          tier: 'PLUS',
+          monthlyVnd: VND_PRICES.PLUS.MONTHLY,
+          yearlyVnd: VND_PRICES.PLUS.YEARLY,
+          yearlyDiscountPct: 40,
+          limits: planLimitsFor('PLUS'),
+        },
+        {
+          tier: 'ULTRA',
+          monthlyVnd: VND_PRICES.ULTRA.MONTHLY,
+          yearlyVnd: VND_PRICES.ULTRA.YEARLY,
+          yearlyDiscountPct: 41,
+          limits: planLimitsFor('ULTRA'),
+        },
+      ],
+    });
+  }
+
+  if (method === 'POST' && (p === '/v1/billing/webhooks/vietqr' || p === '/v1/billing/webhooks/momo')) {
+    const provider = p.endsWith('/momo') ? 'MOMO' : 'VIETQR';
+    const rawBuf = await readBody(req);
+    const rawText = rawBuf.toString('utf8');
+    const sig = String(req.headers['x-limy-signature'] || '');
+    if (!verifyHmacSha256(rawText, sig, getWebhookSecret(provider))) {
+      throw httpErr(401, 'INVALID_SIGNATURE', 'Webhook signature verification failed');
+    }
+    let payload;
+    try {
+      payload = JSON.parse(rawText);
+    } catch {
+      throw httpErr(400, 'BAD_JSON', 'Invalid webhook JSON');
+    }
+    const result = activateOrderFromWebhook({
+      provider,
+      providerTxId: String(payload.providerTxId || payload.transId || uuid()),
+      orderCode: String(payload.orderCode || ''),
+      amountVnd: Number(payload.amountVnd || payload.amount || 0),
+    });
+    return sendJson(res, 200, { ok: true, alreadyProcessed: result.alreadyProcessed });
+  }
+
+  if ((method === 'GET' || method === 'POST') && p === '/v1/billing/webhooks/vnpay') {
+    const params =
+      method === 'GET' ? Object.fromEntries(url.searchParams.entries()) : await readJson(req);
+    if (!verifyVNPaySignature(params, getWebhookSecret('VNPAY'))) {
+      throw httpErr(401, 'INVALID_SIGNATURE', 'VNPay HMAC-SHA512 verification failed');
+    }
+    if (String(params.vnp_ResponseCode) !== '00') {
+      return sendJson(res, 200, { RspCode: '00', Message: 'Ignored non-success response' });
+    }
+    const result = activateOrderFromWebhook({
+      provider: 'VNPAY',
+      providerTxId: String(params.vnp_TransactionNo || uuid()),
+      orderCode: String(params.vnp_TxnRef || ''),
+      amountVnd: Math.round(Number(params.vnp_Amount || 0) / 100),
+    });
+    return sendJson(res, 200, {
+      RspCode: '00',
+      Message: result.alreadyProcessed ? 'Order already confirmed' : 'Confirm Success',
     });
   }
 
@@ -725,7 +974,8 @@ async function handleApi(req, res, url) {
     for (const m of state.media.values()) {
       if (m.ownerId === user.id) usedBytes += (m.byteSize || 0) + (m.thumbSize || 0);
     }
-    return sendJson(res, 200, { usedBytes, quotaBytes: QUOTA_BYTES });
+    const sub = resolveSubscriptionSnapshot(user.id);
+    return sendJson(res, 200, { usedBytes, quotaBytes: sub.limits.storageQuotaBytes });
   }
   if (method === 'GET' && p === '/v1/me/avatar') {
     return sendJson(res, 200, serializeAvatar(user, user.id, origin));
@@ -1635,6 +1885,291 @@ async function handleApi(req, res, url) {
     const cap = state.capsules.get(capDelMatch[1]);
     if (cap && cap.authorId === user.id) state.capsules.delete(cap.id);
     return sendNoContent(res);
+  }
+
+  // ---- Subscription & Vietnam Billing (VietQR / MoMo / VNPay) ----
+  if (method === 'GET' && p === '/v1/billing/subscription') {
+    return sendJson(res, 200, resolveSubscriptionSnapshot(user.id));
+  }
+
+  if (method === 'POST' && p === '/v1/billing/checkout') {
+    const body = await readJson(req);
+    const tier = body.tier === 'ULTRA' ? 'ULTRA' : body.tier === 'PLUS' ? 'PLUS' : null;
+    const cycle = body.cycle === 'YEARLY' ? 'YEARLY' : body.cycle === 'MONTHLY' ? 'MONTHLY' : null;
+    const provider =
+      body.provider === 'VIETQR' || body.provider === 'MOMO' || body.provider === 'VNPAY'
+        ? body.provider
+        : null;
+    if (!tier || !cycle || !provider) {
+      throw httpErr(400, 'BAD_REQUEST', 'Invalid tier, cycle, or payment provider');
+    }
+    const amountVnd = VND_PRICES[tier][cycle];
+    const orderCode = generateOrderCode();
+    const providerCfg = getProviderConfigStatus()[provider];
+    const sandboxMode = !providerCfg.liveConfigured;
+    const space = userCouple(user.id);
+    const now = nowIso();
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    const vietqr = provider === 'VIETQR' ? buildVietQrPayload(orderCode, amountVnd) : null;
+    const checkoutUrl =
+      provider === 'MOMO'
+        ? `${origin}/profile/billing?checkout=${encodeURIComponent(orderCode)}&provider=MOMO`
+        : provider === 'VNPAY'
+          ? `${origin}/profile/billing?checkout=${encodeURIComponent(orderCode)}&provider=VNPAY`
+          : null;
+
+    const order = {
+      id: uuid(),
+      orderCode,
+      userId: user.id,
+      coupleSpaceId: space?.id ?? null,
+      tier,
+      cycle,
+      amountVnd,
+      provider,
+      status: 'PENDING',
+      sandboxMode,
+      vietqr,
+      checkoutUrl,
+      expiresAt,
+      paidAt: null,
+      createdAt: now,
+    };
+    state.paymentOrders.set(orderCode, order);
+    return sendJson(res, 201, { order });
+  }
+
+  const sandboxConfirmMatch = p.match(/^\/v1\/billing\/orders\/([A-Z0-9-]+)\/sandbox-confirm$/);
+  if (method === 'POST' && sandboxConfirmMatch) {
+    const order = state.paymentOrders.get(sandboxConfirmMatch[1]);
+    if (!order || order.userId !== user.id) {
+      throw httpErr(404, 'ORDER_NOT_FOUND', 'Payment order not found');
+    }
+    if (!order.sandboxMode) {
+      throw httpErr(403, 'SANDBOX_DISABLED', 'Sandbox confirmation is disabled for live orders');
+    }
+    // Exercise the exact same cryptographic signature & idempotency path as production webhooks.
+    const providerTxId = `SBX-${Date.now()}-${order.orderCode}`;
+    if (order.provider === 'VNPAY') {
+      const secret = getWebhookSecret('VNPAY');
+      const vnpPayload = {
+        vnp_Amount: String(order.amountVnd * 100),
+        vnp_ResponseCode: '00',
+        vnp_TransactionNo: providerTxId,
+        vnp_TxnRef: order.orderCode,
+      };
+      const hash = signVNPay(vnpPayload, secret);
+      if (!verifyVNPaySignature({ ...vnpPayload, vnp_SecureHash: hash }, secret)) {
+        throw httpErr(500, 'SIGNATURE_ERROR', 'Internal signature check failed');
+      }
+    } else {
+      const secret = getWebhookSecret(order.provider);
+      const raw = JSON.stringify({
+        orderCode: order.orderCode,
+        amountVnd: order.amountVnd,
+        providerTxId,
+      });
+      const sig = signHmacSha256(raw, secret);
+      if (!verifyHmacSha256(raw, sig, secret)) {
+        throw httpErr(500, 'SIGNATURE_ERROR', 'Internal signature check failed');
+      }
+    }
+    activateOrderFromWebhook({
+      provider: order.provider,
+      providerTxId,
+      orderCode: order.orderCode,
+      amountVnd: order.amountVnd,
+    });
+    return sendJson(res, 200, resolveSubscriptionSnapshot(user.id));
+  }
+
+  if (method === 'POST' && p === '/v1/billing/subscription/cancel') {
+    const sub = state.subscriptions.get(user.id);
+    if (sub) {
+      sub.status = 'CANCELED';
+    }
+    return sendJson(res, 200, resolveSubscriptionSnapshot(user.id));
+  }
+
+  // ---- Dating: Saved Places & Couple Memory Map (E2EE + Server Quota Guard) ----
+  if (method === 'GET' && p === '/v1/couples/current/places') {
+    const scopeId = datingScopeId(user.id);
+    const items = [...state.places.values()]
+      .filter((pl) => pl.coupleSpaceId === scopeId || pl.createdById === user.id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return sendJson(res, 200, { items });
+  }
+  if (method === 'POST' && p === '/v1/couples/current/places') {
+    const sub = resolveSubscriptionSnapshot(user.id);
+    if (
+      sub.limits.maxPlaces !== null &&
+      sub.usage.placesCount >= sub.limits.maxPlaces
+    ) {
+      throw httpErr(
+        402,
+        'PLAN_LIMIT_REACHED',
+        `Free plan allows up to ${sub.limits.maxPlaces} saved date spots. Upgrade to Limy Plus for unlimited places.`,
+      );
+    }
+    const body = await readJson(req);
+    const scopeId = datingScopeId(user.id);
+    const now = nowIso();
+    const rec = {
+      id: body.id || uuid(),
+      coupleSpaceId: scopeId,
+      createdById: user.id,
+      cityCode: body.cityCode || 'HCM',
+      status: body.status === 'VISITED' ? 'VISITED' : 'WISHLIST',
+      visitedAt: body.visitedAt ?? null,
+      linkedEntryId: null,
+      ciphertext: body.ciphertext,
+      cskVersion: body.cskVersion || 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.places.set(rec.id, rec);
+    return sendJson(res, 201, rec);
+  }
+  const placeMatch = p.match(/^\/v1\/couples\/current\/places\/([^/]+)$/);
+  if (placeMatch) {
+    const scopeId = datingScopeId(user.id);
+    const pl = state.places.get(placeMatch[1]);
+    if (!pl || (pl.coupleSpaceId !== scopeId && pl.createdById !== user.id)) {
+      throw httpErr(404, 'NOT_FOUND', 'Place not found');
+    }
+    if (method === 'PATCH') {
+      const body = await readJson(req);
+      if (body.cityCode !== undefined) pl.cityCode = body.cityCode;
+      if (body.status !== undefined) {
+        pl.status = body.status;
+        if (body.status === 'VISITED' && !pl.visitedAt) pl.visitedAt = todayIso();
+        if (body.status === 'WISHLIST') pl.visitedAt = null;
+      }
+      if (body.visitedAt !== undefined) pl.visitedAt = body.visitedAt;
+      if (body.linkedEntryId !== undefined) pl.linkedEntryId = body.linkedEntryId;
+      if (body.ciphertext !== undefined) pl.ciphertext = body.ciphertext;
+      pl.updatedAt = nowIso();
+      return sendJson(res, 200, pl);
+    }
+    if (method === 'DELETE') {
+      state.places.delete(pl.id);
+      return sendNoContent(res);
+    }
+  }
+
+  // ---- Dating: Itinerary Date Plans (E2EE + Server Quota Guard) ----
+  if (method === 'GET' && p === '/v1/couples/current/plans') {
+    const scopeId = datingScopeId(user.id);
+    const items = [...state.datePlans.values()]
+      .filter((dp) => dp.coupleSpaceId === scopeId || dp.createdById === user.id)
+      .sort((a, b) => a.plannedDate.localeCompare(b.plannedDate));
+    return sendJson(res, 200, { items });
+  }
+  if (method === 'POST' && p === '/v1/couples/current/plans') {
+    const sub = resolveSubscriptionSnapshot(user.id);
+    if (
+      sub.limits.maxMonthlyPlans !== null &&
+      sub.usage.monthlyPlansCount >= sub.limits.maxMonthlyPlans
+    ) {
+      throw httpErr(
+        402,
+        'PLAN_LIMIT_REACHED',
+        `Free plan allows up to ${sub.limits.maxMonthlyPlans} date plans per month. Upgrade to Limy Plus for unlimited plans.`,
+      );
+    }
+    const body = await readJson(req);
+    const scopeId = datingScopeId(user.id);
+    const now = nowIso();
+    const rec = {
+      id: body.id || uuid(),
+      coupleSpaceId: scopeId,
+      createdById: user.id,
+      plannedDate: body.plannedDate || todayIso(),
+      status: body.status === 'DONE' ? 'DONE' : 'PLANNED',
+      ciphertext: body.ciphertext,
+      cskVersion: body.cskVersion || 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.datePlans.set(rec.id, rec);
+    return sendJson(res, 201, rec);
+  }
+  const planMatch = p.match(/^\/v1\/couples\/current\/plans\/([^/]+)$/);
+  if (planMatch) {
+    const scopeId = datingScopeId(user.id);
+    const dp = state.datePlans.get(planMatch[1]);
+    if (!dp || (dp.coupleSpaceId !== scopeId && dp.createdById !== user.id)) {
+      throw httpErr(404, 'NOT_FOUND', 'Date plan not found');
+    }
+    if (method === 'PATCH') {
+      const body = await readJson(req);
+      if (body.plannedDate !== undefined) dp.plannedDate = body.plannedDate;
+      if (body.status !== undefined) dp.status = body.status;
+      if (body.ciphertext !== undefined) dp.ciphertext = body.ciphertext;
+      dp.updatedAt = nowIso();
+      return sendJson(res, 200, dp);
+    }
+    if (method === 'DELETE') {
+      state.datePlans.delete(dp.id);
+      return sendNoContent(res);
+    }
+  }
+
+  // ---- Dating: Partner "Forget-me-not" Notes (E2EE + Server Quota Guard) ----
+  if (method === 'GET' && p === '/v1/couples/current/partner-notes') {
+    const scopeId = datingScopeId(user.id);
+    const items = [...state.partnerNotes.values()]
+      .filter((n) => n.coupleSpaceId === scopeId || n.authorId === user.id)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    return sendJson(res, 200, { items });
+  }
+  if (method === 'POST' && p === '/v1/couples/current/partner-notes') {
+    const sub = resolveSubscriptionSnapshot(user.id);
+    if (
+      sub.limits.maxPartnerNotes !== null &&
+      sub.usage.partnerNotesCount >= sub.limits.maxPartnerNotes
+    ) {
+      throw httpErr(
+        402,
+        'PLAN_LIMIT_REACHED',
+        `Free plan allows up to ${sub.limits.maxPartnerNotes} partner notes. Upgrade to Limy Plus for unlimited notes.`,
+      );
+    }
+    const body = await readJson(req);
+    const scopeId = datingScopeId(user.id);
+    const now = nowIso();
+    const rec = {
+      id: body.id || uuid(),
+      coupleSpaceId: scopeId,
+      authorId: user.id,
+      subjectUserId: body.subjectUserId || user.id,
+      category: body.category || 'FOOD',
+      ciphertext: body.ciphertext,
+      cskVersion: body.cskVersion || 1,
+      createdAt: now,
+      updatedAt: now,
+    };
+    state.partnerNotes.set(rec.id, rec);
+    return sendJson(res, 201, rec);
+  }
+  const partnerNoteMatch = p.match(/^\/v1\/couples\/current\/partner-notes\/([^/]+)$/);
+  if (partnerNoteMatch) {
+    const scopeId = datingScopeId(user.id);
+    const pn = state.partnerNotes.get(partnerNoteMatch[1]);
+    if (!pn || (pn.coupleSpaceId !== scopeId && pn.authorId !== user.id)) {
+      throw httpErr(404, 'NOT_FOUND', 'Partner note not found');
+    }
+    if (method === 'PATCH') {
+      const body = await readJson(req);
+      if (body.category !== undefined) pn.category = body.category;
+      if (body.ciphertext !== undefined) pn.ciphertext = body.ciphertext;
+      pn.updatedAt = nowIso();
+      return sendJson(res, 200, pn);
+    }
+    if (method === 'DELETE') {
+      state.partnerNotes.delete(pn.id);
+      return sendNoContent(res);
+    }
   }
 
   // ---- Reports ----

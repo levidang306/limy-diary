@@ -36,6 +36,13 @@ const ICON_MAP = {
   chevronRight: { ios: 'chevron.right', web: 'chevron_right' },
   users: { ios: 'person.2', web: 'group' },
   list: { ios: 'checklist', web: 'checklist' },
+  mapPin: { ios: 'mappin.and.ellipse', web: 'location_on' },
+  compass: { ios: 'safari', web: 'explore' },
+  crown: { ios: 'crown', web: 'workspace_premium' },
+  gift: { ios: 'gift', web: 'card_giftcard' },
+  qrCode: { ios: 'qrcode', web: 'qr_code_2' },
+  shuffle: { ios: 'shuffle', web: 'casino' },
+  externalLink: { ios: 'arrow.up.right.square', web: 'open_in_new' },
 } as const;
 
 export type IconName = keyof typeof ICON_MAP;

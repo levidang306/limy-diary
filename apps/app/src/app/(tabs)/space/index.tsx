@@ -19,12 +19,16 @@ import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { TextField } from '@/components/text-field';
+import { useBilling } from '@/billing/billing-store';
+import { DatingHub } from '@/components/dating-hub';
+import { HandbookHub } from '@/components/handbook-hub';
 import { useCouple } from '@/couple/couple-store';
 import { useI18n } from '@/i18n';
 import { formatDay, today } from '@/lib/dates';
 import { useRituals } from '@/rituals/rituals-store';
 import { fonts, radii, spacing, useTheme } from '@/theme';
 
+type SpaceMode = 'daily' | 'dating' | 'handbook';
 type SpaceTab = 'countdowns' | 'bucket' | 'capsules';
 type BucketCategory = NonNullable<BucketItemPayload['category']>;
 
@@ -42,22 +46,30 @@ function addDaysIso(days: number): string {
 }
 
 export default function OurSpaceScreen() {
-  const params = useLocalSearchParams<{ tab?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; mode?: string }>();
   const { c } = useTheme();
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const { user } = useAuth();
   const couple = useCouple();
-  const rituals = useRituals();
+  const billing = useBilling();
+
+  const initialMode: SpaceMode =
+    params.mode === 'dating' || params.mode === 'handbook' ? params.mode : 'dating';
+  const [mode, setMode] = useState<SpaceMode>(initialMode);
 
   const initialTab: SpaceTab =
     params.tab === 'bucket' || params.tab === 'capsules' ? params.tab : 'countdowns';
   const [tab, setTab] = useState<SpaceTab>(initialTab);
 
   useEffect(() => {
+    if (params.mode === 'daily' || params.mode === 'dating' || params.mode === 'handbook') {
+      setMode(params.mode);
+    }
     if (params.tab === 'bucket' || params.tab === 'capsules' || params.tab === 'countdowns') {
       setTab(params.tab);
+      setMode('daily');
     }
-  }, [params.tab]);
+  }, [params.mode, params.tab]);
 
   const paired = couple.status === 'active' && !!couple.partner;
 
@@ -65,43 +77,87 @@ export default function OurSpaceScreen() {
     <Screen title={t('rituals.space.title')} subtitle={t('rituals.space.subtitle')} wide>
       <Segmented
         options={[
-          { value: 'countdowns' as SpaceTab, label: t('rituals.space.tabs.countdowns') },
-          { value: 'bucket' as SpaceTab, label: t('rituals.space.tabs.bucket') },
-          { value: 'capsules' as SpaceTab, label: t('rituals.space.tabs.capsules') },
+          { value: 'dating' as SpaceMode, label: t('dating.spaceModes.dating') },
+          { value: 'handbook' as SpaceMode, label: t('dating.spaceModes.handbook') },
+          { value: 'daily' as SpaceMode, label: t('dating.spaceModes.daily') },
         ]}
-        value={tab}
-        onChange={setTab}
+        value={mode}
+        onChange={setMode}
       />
 
-      {tab === 'countdowns' ? (
-        paired ? (
-          <CountdownsSection />
-        ) : (
-          <NeedsCoupleCard />
-        )
+      {mode === 'dating' ? <DatingHub /> : null}
+
+      {mode === 'handbook' ? (
+        <HandbookHub onSwitchToDating={() => setMode('dating')} />
       ) : null}
 
-      {tab === 'bucket' ? (paired ? <BucketSection /> : <NeedsCoupleCard />) : null}
+      {mode === 'daily' ? (
+        <>
+          <Segmented
+            options={[
+              { value: 'countdowns' as SpaceTab, label: t('rituals.space.tabs.countdowns') },
+              { value: 'bucket' as SpaceTab, label: t('rituals.space.tabs.bucket') },
+              { value: 'capsules' as SpaceTab, label: t('rituals.space.tabs.capsules') },
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
 
-      {tab === 'capsules' ? <CapsulesSection paired={paired} userId={user?.id ?? ''} /> : null}
+          {tab === 'countdowns' ? (
+            paired ? (
+              <CountdownsSection />
+            ) : (
+              <NeedsCoupleCard />
+            )
+          ) : null}
 
-      <Pressable
-        onPress={() => router.push('/profile/widgets' as never)}
-        accessibilityRole="button"
-      >
-        <Card muted>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-            <Icon name="sparkles" size={20} color={c.primary} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="bodyStrong">{t('settings.profile.widgetsTitle')}</Text>
-              <Text variant="caption" color="textMuted">
-                {t('settings.profile.widgetsDetail')}
-              </Text>
+          {tab === 'bucket' ? (paired ? <BucketSection /> : <NeedsCoupleCard />) : null}
+
+          {tab === 'capsules' ? <CapsulesSection paired={paired} userId={user?.id ?? ''} /> : null}
+        </>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
+        <Pressable
+          onPress={() => router.push('/profile/billing' as never)}
+          accessibilityRole="button"
+          style={{ flex: 1, minWidth: 260 }}
+        >
+          <Card muted>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <Icon name="crown" size={20} color={c.primary} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="bodyStrong">
+                  {t(`dating.billing.tiers.${billing.tier}.name` as const)}
+                </Text>
+                <Text variant="caption" color="textMuted">
+                  {t('dating.billing.couplePassNote')}
+                </Text>
+              </View>
+              <Icon name="chevronRight" size={16} color={c.textMuted} />
             </View>
-            <Icon name="chevronRight" size={16} color={c.textMuted} />
-          </View>
-        </Card>
-      </Pressable>
+          </Card>
+        </Pressable>
+
+        <Pressable
+          onPress={() => router.push('/profile/widgets' as never)}
+          accessibilityRole="button"
+          style={{ flex: 1, minWidth: 260 }}
+        >
+          <Card muted>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+              <Icon name="sparkles" size={20} color={c.primary} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text variant="bodyStrong">{t('settings.profile.widgetsTitle')}</Text>
+                <Text variant="caption" color="textMuted">
+                  {t('settings.profile.widgetsDetail')}
+                </Text>
+              </View>
+              <Icon name="chevronRight" size={16} color={c.textMuted} />
+            </View>
+          </Card>
+        </Pressable>
+      </View>
     </Screen>
   );
 }
