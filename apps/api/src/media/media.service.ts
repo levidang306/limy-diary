@@ -5,11 +5,10 @@ import {
   type StorageUsage,
   type UploadTarget,
 } from '@limy/contracts';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 
-import { ENV, type Env } from '../config/env.js';
 import { Errors } from '../common/errors.js';
-import type { Prisma } from '../generated/prisma/client.js';
+import type { Media, Prisma } from '../generated/prisma/client.js';
 import { AppConfigService } from '../app-config/app-config.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { GET_URL_TTL_S, PUT_URL_TTL_S, StorageService } from './storage.service.js';
@@ -21,13 +20,10 @@ type Tx = Prisma.TransactionClient;
 
 @Injectable()
 export class MediaService {
-  private readonly logger = new Logger(MediaService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly config: AppConfigService,
-    @Inject(ENV) private readonly env: Env,
   ) {}
 
   async usage(ownerId: string): Promise<StorageUsage> {
@@ -53,10 +49,12 @@ export class MediaService {
     const rows = body.items.map((i) => ({
       id: i.id,
       ownerId,
-      objectKey: this.storage.newKey('m'),
+      kind: i.kind,
+      objectKey: this.storage.newKey(i.kind === 'AUDIO' ? 'a' : i.kind === 'AVATAR' ? 'v' : 'm'),
       thumbKey: this.storage.newKey('t'),
       byteSize: i.byteSize,
-      thumbSize: i.thumbSize,
+      thumbSize: i.kind === 'AUDIO' ? 0 : i.thumbSize,
+      durationMs: i.kind === 'AUDIO' ? (i.durationMs ?? null) : null,
     }));
     try {
       await this.prisma.media.createMany({ data: rows });
@@ -67,26 +65,37 @@ export class MediaService {
     const expiresAt = new Date(Date.now() + PUT_URL_TTL_S * 1000).toISOString();
     return {
       items: await Promise.all(
-        rows.map(async (r) => ({
-          id: r.id,
-          putUrl: await this.storage.presignPut(r.objectKey, r.byteSize),
-          thumbPutUrl: await this.storage.presignPut(r.thumbKey, r.thumbSize),
-          expiresAt,
-        })),
+        rows.map(async (r) => {
+          const putUrl = await this.storage.presignPut(r.objectKey, r.byteSize);
+          const thumbPutUrl =
+            r.thumbSize > 0 ? await this.storage.presignPut(r.thumbKey, r.thumbSize) : putUrl;
+          return {
+            id: r.id,
+            kind: r.kind,
+            putUrl,
+            thumbPutUrl,
+            expiresAt,
+          };
+        }),
       ),
     };
   }
 
-  /** Confirm both objects landed with the declared sizes. Idempotent. */
+  /** Confirm uploaded object(s) landed with the declared sizes. Idempotent. */
   async complete(ownerId: string, id: string): Promise<void> {
     const media = await this.prisma.media.findFirst({ where: { id, ownerId } });
-    if (!media) throw Errors.notFound('Photo');
+    if (!media) throw Errors.notFound('Media');
     if (media.status === 'READY') return;
-    const [full, thumb] = await Promise.all([
-      this.storage.size(media.objectKey),
-      this.storage.size(media.thumbKey),
-    ]);
-    if (full !== media.byteSize || thumb !== media.thumbSize) throw Errors.uploadIncomplete();
+    if (media.thumbSize > 0) {
+      const [full, thumb] = await Promise.all([
+        this.storage.size(media.objectKey),
+        this.storage.size(media.thumbKey),
+      ]);
+      if (full !== media.byteSize || thumb !== media.thumbSize) throw Errors.uploadIncomplete();
+    } else {
+      const full = await this.storage.size(media.objectKey);
+      if (full !== media.byteSize) throw Errors.uploadIncomplete();
+    }
     await this.prisma.media.update({
       where: { id },
       data: { status: 'READY', readyAt: new Date() },
@@ -94,8 +103,8 @@ export class MediaService {
   }
 
   /**
-   * Make `mediaIds` (in order) the entry's photos. Every id must be the actor's own READY upload that is
-   * unattached or already on this entry. Photos dropped from the entry are detached; the sweeper deletes them.
+   * Make `mediaIds` (in order) the entry's attached media (photos + voice notes). Every id must be
+   * the actor's own READY non-avatar upload that is unattached or already on this entry.
    */
   async attach(tx: Tx, ownerId: string, entryId: string, mediaIds: string[]): Promise<void> {
     if (new Set(mediaIds).size !== mediaIds.length || mediaIds.length > MAX_MEDIA_PER_ENTRY)
@@ -106,6 +115,7 @@ export class MediaService {
           id: { in: mediaIds },
           ownerId,
           status: 'READY',
+          kind: { in: ['PHOTO', 'AUDIO'] },
           OR: [{ entryId: null }, { entryId }],
         },
       });
@@ -120,7 +130,39 @@ export class MediaService {
     }
   }
 
-  /** Signed download URLs for the photos of the given entries, grouped by entry. */
+  /** Presign a batch of media rows concurrently (eliminates sequential presignGet bottleneck). */
+  async presignRows(
+    rows: Pick<
+      Media,
+      'id' | 'kind' | 'position' | 'byteSize' | 'thumbSize' | 'durationMs' | 'objectKey' | 'thumbKey'
+    >[],
+  ): Promise<EntryMedia[]> {
+    if (rows.length === 0) return [];
+    const expiresAt = new Date(Date.now() + GET_URL_TTL_S * 1000).toISOString();
+    return Promise.all(
+      rows.map(async (r) => {
+        const [url, thumbUrl] =
+          r.thumbSize > 0
+            ? await Promise.all([
+                this.storage.presignGet(r.objectKey),
+                this.storage.presignGet(r.thumbKey),
+              ])
+            : [await this.storage.presignGet(r.objectKey), null];
+        return {
+          id: r.id,
+          kind: r.kind,
+          position: r.position,
+          byteSize: r.byteSize,
+          durationMs: r.durationMs,
+          url,
+          thumbUrl: thumbUrl ?? url,
+          expiresAt,
+        };
+      }),
+    );
+  }
+
+  /** Signed download URLs for the media of the given entries, grouped by entry. */
   async forEntries(entryIds: string[]): Promise<Map<string, EntryMedia[]>> {
     const out = new Map<string, EntryMedia[]>();
     if (entryIds.length === 0) return out;
@@ -128,30 +170,46 @@ export class MediaService {
       where: { entryId: { in: entryIds }, status: 'READY' },
       orderBy: [{ entryId: 'asc' }, { position: 'asc' }],
     });
-    const expiresAt = new Date(Date.now() + GET_URL_TTL_S * 1000).toISOString();
-    for (const r of rows) {
-      const list = out.get(r.entryId!) ?? [];
-      list.push({
-        id: r.id,
-        position: r.position,
-        byteSize: r.byteSize,
-        url: await this.storage.presignGet(r.objectKey),
-        thumbUrl: await this.storage.presignGet(r.thumbKey),
-        expiresAt,
-      });
-      out.set(r.entryId!, list);
+    const signed = await this.presignRows(rows);
+    for (let i = 0; i < rows.length; i++) {
+      const entryId = rows[i]!.entryId!;
+      const list = out.get(entryId) ?? [];
+      list.push(signed[i]!);
+      out.set(entryId, list);
     }
     return out;
   }
 
-  /** Delete the photos (objects + rows) of entries that are about to be permanently deleted. */
+  /** Signed download URLs for an encrypted avatar media row. */
+  async presignAvatarUrls(
+    row: Pick<Media, 'objectKey' | 'thumbKey' | 'thumbSize'>,
+  ): Promise<{ url: string; thumbUrl: string; expiresAt: string }> {
+    const expiresAt = new Date(Date.now() + GET_URL_TTL_S * 1000).toISOString();
+    const [url, thumbUrl] =
+      row.thumbSize > 0
+        ? await Promise.all([
+            this.storage.presignGet(row.objectKey),
+            this.storage.presignGet(row.thumbKey),
+          ])
+        : [await this.storage.presignGet(row.objectKey), null];
+    return { url, thumbUrl: thumbUrl ?? url, expiresAt };
+  }
+
+  /** Delete specific media rows by id (e.g. replaced avatars). */
+  async deleteByIds(ids: string[]): Promise<void> {
+    if (ids.length === 0) return;
+    const rows = await this.prisma.media.findMany({ where: { id: { in: ids } } });
+    await this.removeRows(rows);
+  }
+
+  /** Delete the media (objects + rows) of entries that are about to be permanently deleted. */
   async deleteForEntries(entryIds: string[]): Promise<void> {
     if (entryIds.length === 0) return;
     const rows = await this.prisma.media.findMany({ where: { entryId: { in: entryIds } } });
     await this.removeRows(rows);
   }
 
-  /** Every photo a person uploaded (account deletion). */
+  /** Every media file a person uploaded (account deletion). */
   async deleteForOwner(ownerId: string): Promise<void> {
     for (;;) {
       const rows = await this.prisma.media.findMany({ where: { ownerId }, take: 500 });
@@ -160,11 +218,11 @@ export class MediaService {
     }
   }
 
-  /** Remove abandoned uploads and detached photos. */
+  /** Remove abandoned uploads and detached photos (never active user avatars). */
   async sweepOrphans(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - ORPHAN_AFTER_MS);
     const rows = await this.prisma.media.findMany({
-      where: { entryId: null, createdAt: { lt: cutoff } },
+      where: { entryId: null, avatarOwner: { is: null }, createdAt: { lt: cutoff } },
       take: 500,
     });
     await this.removeRows(rows);
@@ -172,11 +230,12 @@ export class MediaService {
   }
 
   private async removeRows(
-    rows: { id: string; objectKey: string; thumbKey: string }[],
+    rows: { id: string; objectKey: string; thumbKey: string; thumbSize?: number }[],
   ): Promise<void> {
     if (rows.length === 0) return;
     // Objects first: a crash in between leaves rows the sweeper retries, never unreferenced objects.
-    await this.storage.delete(rows.flatMap((r) => [r.objectKey, r.thumbKey]));
+    const keys = rows.flatMap((r) => (r.thumbSize === 0 ? [r.objectKey] : [r.objectKey, r.thumbKey]));
+    await this.storage.delete(keys);
     await this.prisma.media.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
   }
 }

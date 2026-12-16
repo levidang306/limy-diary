@@ -90,6 +90,34 @@ export const updateMeRequestSchema = z
   .refine((v) => Object.keys(v).length > 0, 'Nothing to update');
 export type UpdateMeRequest = z.input<typeof updateMeRequestSchema>;
 
+export const authProviderSchema = z.enum(['PASSWORD', 'GOOGLE', 'FACEBOOK', 'GITHUB']);
+export type AuthProvider = z.infer<typeof authProviderSchema>;
+
+export const ssoProviderIdSchema = z.enum(['google', 'facebook', 'github']);
+export type SsoProviderId = z.infer<typeof ssoProviderIdSchema>;
+
+export const ssoProviderInfoSchema = z.object({
+  id: ssoProviderIdSchema,
+  name: z.string(),
+  configured: z.boolean(),
+});
+export type SsoProviderInfo = z.infer<typeof ssoProviderInfoSchema>;
+
+export const ssoProvidersResponseSchema = z.object({
+  providers: z.array(ssoProviderInfoSchema),
+  callbackPath: z.string(),
+});
+export type SsoProvidersResponse = z.infer<typeof ssoProvidersResponseSchema>;
+
+export const ssoAuthUrlResponseSchema = z.object({
+  provider: ssoProviderIdSchema,
+  configured: z.boolean(),
+  url: z.string().optional(),
+  missingSecrets: z.array(z.string()).optional(),
+  callbackPath: z.string().optional(),
+});
+export type SsoAuthUrlResponse = z.infer<typeof ssoAuthUrlResponseSchema>;
+
 export const userSchema = z.object({
   id: z.uuid(),
   email: z.string(),
@@ -98,7 +126,7 @@ export const userSchema = z.object({
   locale: z.string(),
   timezone: z.string(),
   hasPassword: z.boolean(),
-  authProviders: z.array(z.enum(['PASSWORD', 'GOOGLE'])),
+  authProviders: z.array(authProviderSchema),
   /** True once the diary passphrase & recovery code have been set up (M2). */
   keysInitialized: z.boolean(),
   createdAt: z.iso.datetime(),

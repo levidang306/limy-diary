@@ -72,7 +72,7 @@ export class StorageService implements OnModuleInit {
     );
   }
 
-  newKey(prefix: 'm' | 't'): string {
+  newKey(prefix: 'm' | 't' | 'a' | 'v'): string {
     return `${prefix}/${randomBytes(16).toString('hex')}`;
   }
 

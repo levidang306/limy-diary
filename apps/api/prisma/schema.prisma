@@ -60,7 +60,13 @@ model User {
   deletionRequestedAt DateTime?
   /// When the purge job deletes the account (now for self-service deletion, after a grace period when scheduled by an admin).
   deletionDueAt       DateTime?
+  /// Encrypted avatar media (decryption key wrapped with UMK for self and CSK for partner).
+  avatarMediaId       String?    @unique @db.Uuid
+  avatarKeyPersonal   Bytes?
+  avatarKeyShared     Bytes?
+  avatarCskVersion    Int?
 
+  avatarMedia   Media?               @relation("UserAvatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
   oauthAccounts OAuthAccount[]
   sessions      Session[]
   authTokens    AuthToken[]
@@ -69,8 +75,15 @@ model User {
   media         Media[]
   memberships   CoupleMember[]
   pushDevices   PushDevice[]
-  reportsFiled  Report[]       @relation("ReportReporter")
-  reportsAbout  Report[]       @relation("ReportTarget")
+  reportsFiled  Report[]             @relation("ReportReporter")
+  reportsAbout  Report[]             @relation("ReportTarget")
+  perspectives  EntryPerspective[]
+  promptAnswers CouplePromptAnswer[]
+  pulses        CouplePulse[]
+  loveNotes     LoveNote[]
+  milestones    CoupleMilestone[]
+  bucketItems   CoupleBucketItem[]
+  timeCapsules  TimeCapsule[]
 }
 
 model OAuthAccount {
@@ -181,13 +194,14 @@ model Entry {
   media          Media[]
   reactions      Reaction[]
   comments       Comment[]
+  perspectives   EntryPerspective[]
 
   @@index([authorId, scope, status, occurredOn(sort: Desc), id(sort: Desc)])
   @@index([coupleSpaceId, status, occurredOn(sort: Desc), id(sort: Desc)])
   @@index([deletedAt])
 }
 
-// ---- Encrypted photos (M4) -------------------------------------------------------
+// ---- Encrypted media: photos, voice notes, avatars (M4 + rituals) ----------------
 // Objects in R2/S3 are opaque ciphertext under random keys (no user ids, no dates in key names).
 
 enum MediaStatus {
@@ -195,26 +209,36 @@ enum MediaStatus {
   READY
 }
 
+enum MediaKind {
+  PHOTO
+  AUDIO
+  AVATAR
+}
+
 model Media {
   /// Client-generated UUID (bound into the ciphertext's associated data).
-  id        String      @id @db.Uuid
-  ownerId   String      @db.Uuid
-  /// Null while uploading, or after the entry was purged (the sweeper then deletes the objects).
-  entryId   String?     @db.Uuid
-  objectKey String      @unique
-  thumbKey  String      @unique
-  byteSize  Int
-  thumbSize Int
-  status    MediaStatus @default(PENDING)
-  position  Int         @default(0)
-  createdAt DateTime    @default(now())
-  readyAt   DateTime?
-  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  entry     Entry?      @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  id          String      @id @db.Uuid
+  ownerId     String      @db.Uuid
+  /// Null while uploading, for avatars, or after the entry was purged (the sweeper then deletes the objects).
+  entryId     String?     @db.Uuid
+  kind        MediaKind   @default(PHOTO)
+  objectKey   String      @unique
+  thumbKey    String      @unique
+  byteSize    Int
+  thumbSize   Int
+  durationMs  Int?
+  status      MediaStatus @default(PENDING)
+  position    Int         @default(0)
+  createdAt   DateTime    @default(now())
+  readyAt     DateTime?
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  entry       Entry?      @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  avatarOwner User?       @relation("UserAvatar")
 
   @@index([ownerId, status])
   @@index([entryId, position])
   @@index([entryId, createdAt])
+  @@index([kind, status])
 }
 
 // ---- Couple spaces (M5) --------------------------------------------------------------
@@ -251,6 +275,12 @@ model CoupleSpace {
   members          CoupleMember[]
   invites          CoupleInvite[]
   entries          Entry[]
+  promptAnswers    CouplePromptAnswer[]
+  pulses           CouplePulse[]
+  loveNotes        LoveNote[]
+  milestones       CoupleMilestone[]
+  bucketItems      CoupleBucketItem[]
+  timeCapsules     TimeCapsule[]
 }
 
 model CoupleMember {
@@ -324,6 +354,143 @@ model Comment {
   entry      Entry     @relation(fields: [entryId], references: [id], onDelete: Cascade)
 
   @@index([entryId, createdAt])
+}
+
+/// Both-sides memory: partner's encrypted reflection on a shared entry (sealed with entry DEK).
+model EntryPerspective {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  entryId    String   @db.Uuid
+  authorId   String   @db.Uuid
+  ciphertext Bytes
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  entry      Entry    @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([entryId, authorId])
+  @@index([entryId])
+}
+
+// ---- Couple rituals, LDR presence, milestones, bucket list & time capsules ---------
+
+/// Mutual daily question answer sealed with CSK. Server enforces reveal-when-both-answer gate.
+model CouplePromptAnswer {
+  id            String      @id @default(uuid(7)) @db.Uuid
+  coupleSpaceId String      @db.Uuid
+  promptDate    DateTime    @db.Date
+  promptId      String      @db.VarChar(64)
+  authorId      String      @db.Uuid
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  coupleSpace   CoupleSpace @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  author        User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([coupleSpaceId, promptDate, authorId])
+  @@index([coupleSpaceId, promptDate(sort: Desc)])
+}
+
+/// Ephemeral partner mood & timezone pulse sealed with CSK.
+model CouplePulse {
+  coupleSpaceId String      @db.Uuid
+  userId        String      @db.Uuid
+  ciphertext    Bytes
+  cskVersion    Int
+  updatedAt     DateTime    @updatedAt
+  coupleSpace   CoupleSpace @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([coupleSpaceId, userId])
+}
+
+/// Quick encrypted love note between partners (sealed with CSK).
+model LoveNote {
+  id            String      @id @db.Uuid
+  coupleSpaceId String      @db.Uuid
+  authorId      String      @db.Uuid
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime    @default(now())
+  seenAt        DateTime?
+  coupleSpace   CoupleSpace @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  author        User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([coupleSpaceId, createdAt(sort: Desc)])
+}
+
+enum MilestoneKind {
+  REUNION
+  ANNIVERSARY
+  BIRTHDAY
+  CUSTOM
+}
+
+enum MilestoneRecurrence {
+  ONCE
+  YEARLY
+}
+
+/// Milestones & LDR reunion countdowns (date & recurrence are metadata; title/note sealed with CSK).
+model CoupleMilestone {
+  id            String              @id @db.Uuid
+  coupleSpaceId String              @db.Uuid
+  createdById   String              @db.Uuid
+  kind          MilestoneKind       @default(CUSTOM)
+  targetDate    DateTime            @db.Date
+  recurrence    MilestoneRecurrence @default(ONCE)
+  pinned        Boolean             @default(false)
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  coupleSpace   CoupleSpace         @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  createdBy     User                @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([coupleSpaceId, pinned, targetDate])
+}
+
+enum BucketStatus {
+  OPEN
+  DONE
+}
+
+/// Shared couple bucket list / date ideas (sealed with CSK).
+model CoupleBucketItem {
+  id            String       @id @db.Uuid
+  coupleSpaceId String       @db.Uuid
+  createdById   String       @db.Uuid
+  status        BucketStatus @default(OPEN)
+  completedAt   DateTime?
+  linkedEntryId String?      @db.Uuid
+  ciphertext    Bytes
+  cskVersion    Int
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  coupleSpace   CoupleSpace  @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+  createdBy     User         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+
+  @@index([coupleSpaceId, status, createdAt(sort: Desc)])
+}
+
+/// Encrypted time-capsule letter. Server withholds ciphertext & wrappedDek until unlockOn <= today.
+model TimeCapsule {
+  id             String       @id @db.Uuid
+  authorId       String       @db.Uuid
+  scope          EntryScope
+  coupleSpaceId  String?      @db.Uuid
+  unlockOn       DateTime     @db.Date
+  openedAt       DateTime?
+  hintCipher     Bytes?
+  ciphertext     Bytes
+  wrappedDek     Bytes
+  wrapKeyVersion Int
+  createdAt      DateTime     @default(now())
+  author         User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  coupleSpace    CoupleSpace? @relation(fields: [coupleSpaceId], references: [id], onDelete: Cascade)
+
+  @@index([authorId, scope, unlockOn])
+  @@index([coupleSpaceId, unlockOn])
 }
 
 /// Expo push token for a signed-in native device. Notifications carry no diary content.

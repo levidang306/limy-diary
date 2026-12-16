@@ -5,14 +5,19 @@ import {
   entryDaysResponseSchema,
   entryListResponseSchema,
   entryPayloadSchema,
+  entryPerspectiveSchema,
   entrySchema,
+  onThisDayResponseSchema,
+  perspectivePayloadSchema,
+  timelinePhotosResponseSchema,
   timelineSummaryResponseSchema,
   type Entry,
-  type EntryMedia,
   type EntryListResponse,
+  type EntryMedia,
   type EntryPayload,
   type EntryScope,
   type EntryStatus,
+  type PerspectivePayload,
   type ReactionKind,
 } from '@limy/contracts';
 import type { LimyCrypto } from '@limy/crypto';
@@ -28,14 +33,24 @@ import {
 } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
-import { translate } from '@/i18n/runtime';
 import { useKeys } from '@/auth/keys-context';
 import { sharedDekCtx, useCouple } from '@/couple/couple-store';
+import { translate } from '@/i18n/runtime';
 import { api, ApiError } from '@/lib/api';
 import { getCrypto } from '@/lib/crypto';
 import { localStore } from '@/lib/local-store';
 import { matches } from '@/lib/search';
 import { uuidv7 } from '@/lib/uuid';
+
+/** Partner's decrypted side-by-side reflection on a shared entry. */
+export interface DiaryPerspective {
+  id: string;
+  entryId: string;
+  authorId: string;
+  payload: PerspectivePayload | null;
+  createdAt: string;
+  updatedAt: string;
+}
 
 /** A decrypted entry as the UI sees it. `dek` is kept in memory so edits re-use the entry's key. */
 export interface DiaryEntry {
@@ -51,10 +66,12 @@ export interface DiaryEntry {
   deletedAt: string | null;
   payload: EntryPayload | null; // null = could not be decrypted
   dek: Uint8Array | null;
-  /** Attached photos with short-lived signed URLs to their ciphertext (display order). */
+  /** Attached photos & voice notes with short-lived signed URLs to their ciphertext (display order). */
   media: EntryMedia[];
   reactions: { userId: string; kind: string }[];
   commentCount: number;
+  /** Both-sides partner reflections on shared entries. */
+  perspectives: DiaryPerspective[];
 }
 
 /** A decrypted comment on a shared entry. `text` is null when it can't be opened on this device. */
@@ -79,6 +96,16 @@ export interface TimelineBucket {
   covers: DiaryEntry[];
 }
 
+/** A photo item in the Curated Shared Photo Gallery (with its entry DEK ready to decrypt). */
+export interface TimelinePhoto {
+  media: EntryMedia;
+  entryId: string;
+  authorId: string;
+  scope: EntryScope;
+  occurredOn: string;
+  dek: Uint8Array | null;
+}
+
 /** An unsent edit kept on this device (sealed with the UMK — never plaintext on disk). */
 export interface LocalDraft {
   id: string;
@@ -94,6 +121,8 @@ export interface LocalDraft {
 }
 
 const KEY_VERSION = 1; // entry DEK/ciphertext key version (entry keys are never rotated in place)
+const DECRYPT_BATCH_SIZE = 20;
+
 const entryCtx = (id: string) => ({ type: 'entry', id, keyVersion: KEY_VERSION });
 const dekCtx = (id: string, umkVersion: number) => ({
   type: 'entry-dek',
@@ -102,6 +131,11 @@ const dekCtx = (id: string, umkVersion: number) => ({
 });
 const draftCtx = (id: string) => ({ type: 'local-draft', id, keyVersion: 1 });
 const commentCtx = (id: string) => ({ type: 'comment', id, keyVersion: 1 });
+const perspectiveCtx = (entryId: string, authorId: string) => ({
+  type: 'perspective',
+  id: `${entryId}:${authorId}`,
+  keyVersion: 1,
+});
 
 interface DiaryContextValue {
   /**
@@ -116,6 +150,8 @@ interface DiaryContextValue {
   /** Every published entry in scope (optionally within dates), decrypted — for the PDF book. */
   listAll: (scope: ListScope, from?: string, to?: string) => Promise<DiaryEntry[]>;
   listRecent: (limit: number, scope?: ListScope) => Promise<DiaryEntry[]>;
+  /** O(1) On-This-Day query backed by SQL — avoids scanning the full diary on Home load. */
+  listOnThisDay: (date: string, scope?: ListScope) => Promise<DiaryEntry[]>;
   /** One page of the published feed, newest first; `to` starts it on or before a day. */
   listPage: (q: {
     scope: ListScope;
@@ -124,6 +160,12 @@ interface DiaryContextValue {
     limit?: number;
   }) => Promise<{ items: DiaryEntry[]; nextCursor: string | null }>;
   timelineSummary: (scope: ListScope, granularity: 'month' | 'year') => Promise<TimelineBucket[]>;
+  /** Curated Shared Photo Gallery paginated feed (photos only, DEK unwrapped). */
+  listTimelinePhotos: (q: {
+    scope: ListScope;
+    cursor?: string | null;
+    limit?: number;
+  }) => Promise<{ items: TimelinePhoto[]; nextCursor: string | null }>;
   /** Your own drafts and recently deleted entries, personal and shared (they're author-only). */
   listDrafts: () => Promise<DiaryEntry[]>;
   listTrash: () => Promise<DiaryEntry[]>;
@@ -135,7 +177,7 @@ interface DiaryContextValue {
     payload: EntryPayload;
     occurredOn: string;
     status: EntryStatus;
-    /** Required for a new entry that already has photos encrypted under this DEK. */
+    /** Required for a new entry that already has photos/audio encrypted under this DEK. */
     dek?: Uint8Array;
     mediaIds?: string[];
     /** New entries only (default PERSONAL). SHARED needs the couple key. */
@@ -143,8 +185,11 @@ interface DiaryContextValue {
   }) => Promise<DiaryEntry>;
   /** Personal → shared: re-wraps the entry key with the couple key. Content is untouched. */
   share: (id: string) => Promise<DiaryEntry>;
-  /** Shared → personal: takes it back; reactions and notes on it are removed. */
+  /** Shared → personal: takes it back; reactions, perspectives and notes on it are removed. */
   unshare: (id: string) => Promise<DiaryEntry>;
+  /** Both-sides memory: add or edit the partner's perspective on a shared entry. */
+  savePerspective: (entryId: string, payload: PerspectivePayload) => Promise<DiaryEntry>;
+  deletePerspective: (entryId: string) => Promise<DiaryEntry>;
   react: (id: string, kind: ReactionKind, on: boolean) => Promise<void>;
   listComments: (entryId: string) => Promise<DiaryComment[]>;
   addComment: (entryId: string, text: string) => Promise<void>;
@@ -221,6 +266,26 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       } catch {
         // Tampered or written with keys this device doesn't have: show as unreadable, never crash.
       }
+      const perspectives: DiaryPerspective[] = (e.perspectives ?? []).map((p) => {
+        let pPayload: PerspectivePayload | null = null;
+        if (dek) {
+          try {
+            pPayload = perspectivePayloadSchema.parse(
+              c.openJson(dek, c.fromB64(p.ciphertext), perspectiveCtx(e.id, p.authorId)),
+            );
+          } catch {
+            // unreadable perspective
+          }
+        }
+        return {
+          id: p.id,
+          entryId: p.entryId,
+          authorId: p.authorId,
+          payload: pPayload,
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
+        };
+      });
       const entry: DiaryEntry = {
         id: e.id,
         authorId: e.authorId,
@@ -237,11 +302,26 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         media: e.media,
         reactions: e.reactions,
         commentCount: e.commentCount,
+        perspectives,
       };
       cache.current.set(e.id, entry);
       return entry;
     },
     [ready, csk],
+  );
+
+  /** Decrypt entries in parallel chunks so large libraries open quickly without blocking UI. */
+  const decryptBatch = useCallback(
+    async (items: Entry[]): Promise<DiaryEntry[]> => {
+      const out: DiaryEntry[] = [];
+      for (let i = 0; i < items.length; i += DECRYPT_BATCH_SIZE) {
+        const chunk = items.slice(i, i + DECRYPT_BATCH_SIZE);
+        const decrypted = await Promise.all(chunk.map(decrypt));
+        out.push(...decrypted);
+      }
+      return out;
+    },
+    [decrypt],
   );
 
   const fetchAll = useCallback(
@@ -257,12 +337,12 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         const page: EntryListResponse = await api.request('GET', `/v1/entries?${qs}`, {
           schema: entryListResponseSchema,
         });
-        for (const e of page.items) out.push(await decrypt(e));
+        out.push(...(await decryptBatch(page.items)));
         cursor = page.nextCursor;
       } while (cursor);
       return out;
     },
-    [decrypt],
+    [decryptBatch],
   );
 
   const newEntryId = useCallback(async () => uuidv7(await getCrypto()), []);
@@ -291,9 +371,19 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       const page = await api.request('GET', `/v1/entries?limit=${limit}&scope=${scope}`, {
         schema: entryListResponseSchema,
       });
-      return Promise.all(page.items.map(decrypt));
+      return decryptBatch(page.items);
     },
-    [decrypt],
+    [decryptBatch],
+  );
+
+  const listOnThisDay = useCallback(
+    async (date: string, scope: ListScope = 'ALL') => {
+      const res = await api.request('GET', `/v1/entries/on-this-day?date=${date}&scope=${scope}`, {
+        schema: onThisDayResponseSchema,
+      });
+      return decryptBatch(res.items);
+    },
+    [decryptBatch],
   );
 
   const listPage = useCallback(
@@ -307,9 +397,9 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       const page = await api.request('GET', `/v1/entries?${qs}`, {
         schema: entryListResponseSchema,
       });
-      return { items: await Promise.all(page.items.map(decrypt)), nextCursor: page.nextCursor };
+      return { items: await decryptBatch(page.items), nextCursor: page.nextCursor };
     },
-    [decrypt],
+    [decryptBatch],
   );
 
   const timelineSummary = useCallback(
@@ -320,10 +410,60 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
         { schema: timelineSummaryResponseSchema },
       );
       return Promise.all(
-        res.buckets.map(async (b) => ({ ...b, covers: await Promise.all(b.covers.map(decrypt)) })),
+        res.buckets.map(async (b) => ({ ...b, covers: await decryptBatch(b.covers) })),
       );
     },
-    [decrypt],
+    [decryptBatch],
+  );
+
+  const listTimelinePhotos = useCallback(
+    async (q: { scope: ListScope; cursor?: string | null; limit?: number }) => {
+      const { c, umk: key } = await ready();
+      const qs = new URLSearchParams({
+        scope: q.scope,
+        limit: String(q.limit ?? 36),
+        ...(q.cursor ? { cursor: q.cursor } : {}),
+      });
+      const res = await api.request('GET', `/v1/timeline/photos?${qs}`, {
+        schema: timelinePhotosResponseSchema,
+      });
+      const dekCache = new Map<string, Uint8Array | null>();
+      const items: TimelinePhoto[] = res.items.map((item) => {
+        let dek = dekCache.get(item.entryId);
+        if (dek === undefined) {
+          try {
+            if (item.scope === 'SHARED') {
+              dek = csk
+                ? c.unwrapKey(
+                    csk,
+                    c.fromB64(item.wrappedDek),
+                    sharedDekCtx(item.entryId, item.wrapKeyVersion),
+                  )
+                : null;
+            } else {
+              dek = c.unwrapKey(
+                key,
+                c.fromB64(item.wrappedDek),
+                dekCtx(item.entryId, item.wrapKeyVersion),
+              );
+            }
+          } catch {
+            dek = null;
+          }
+          dekCache.set(item.entryId, dek);
+        }
+        return {
+          media: item.media,
+          entryId: item.entryId,
+          authorId: item.authorId,
+          scope: item.scope,
+          occurredOn: item.occurredOn,
+          dek,
+        };
+      });
+      return { items, nextCursor: res.nextCursor };
+    },
+    [ready, csk],
   );
 
   const listDrafts = useCallback(() => fetchAll({ status: 'DRAFT', scope: 'ALL' }), [fetchAll]);
@@ -351,7 +491,13 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       return [...cache.current.values()]
         .filter((e) => !e.deletedAt && e.status === 'PUBLISHED' && e.payload)
         .filter((e) => scope === 'ALL' || e.scope === scope)
-        .filter((e) => matches(`${e.payload!.title ?? ''}\n${e.payload!.body}`, query))
+        .filter((e) => {
+          const perspectiveText = e.perspectives.map((p) => p.payload?.text ?? '').join('\n');
+          return matches(
+            `${e.payload!.title ?? ''}\n${e.payload!.body}\n${perspectiveText}`,
+            query,
+          );
+        })
         .sort((a, b) =>
           a.occurredOn < b.occurredOn
             ? 1
@@ -378,7 +524,6 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       const payload = entryPayloadSchema.parse(input.payload);
       let saved: Entry;
       if (existing?.dek) {
-        // Same DEK, fresh nonce: only the ciphertext changes.
         saved = await api.request('PATCH', `/v1/entries/${input.id}`, {
           body: {
             revision: existing.revision,
@@ -477,13 +622,52 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
     [ready, withDek, decrypt, bump],
   );
 
+  const savePerspective = useCallback(
+    async (entryId: string, payload: PerspectivePayload) => {
+      const { c, userId: uid } = await ready();
+      const e = await withDek(entryId);
+      const parsed = perspectivePayloadSchema.parse(payload);
+      await api.request('PUT', `/v1/entries/${entryId}/perspective`, {
+        body: {
+          ciphertext: c.toB64(c.sealJson(e.dek, parsed, perspectiveCtx(entryId, uid))),
+        },
+        schema: entryPerspectiveSchema,
+      });
+      const updated = await fetchEntry(entryId);
+      bump();
+      return updated;
+    },
+    [ready, withDek, fetchEntry, bump],
+  );
+
+  const deletePerspective = useCallback(
+    async (entryId: string) => {
+      await api.request('DELETE', `/v1/entries/${entryId}/perspective`);
+      const updated = await fetchEntry(entryId);
+      bump();
+      return updated;
+    },
+    [fetchEntry, bump],
+  );
+
   const react = useCallback(
     async (id: string, kind: ReactionKind, on: boolean) => {
+      // Optimistically update cache so UI reacts instantaneously.
+      const prev = cache.current.get(id);
+      if (prev && userId) {
+        const nextReactions = on
+          ? [
+              ...prev.reactions.filter((r) => !(r.userId === userId && r.kind === kind)),
+              { userId, kind },
+            ]
+          : prev.reactions.filter((r) => !(r.userId === userId && r.kind === kind));
+        cache.current.set(id, { ...prev, reactions: nextReactions });
+      }
       await api.request(on ? 'PUT' : 'DELETE', `/v1/entries/${id}/reactions/${kind}`);
       await fetchEntry(id);
       bump();
     },
-    [fetchEntry, bump],
+    [userId, fetchEntry, bump],
   );
 
   const listComments = useCallback(
@@ -650,8 +834,10 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       listRange,
       listAll,
       listRecent,
+      listOnThisDay,
       listPage,
       timelineSummary,
+      listTimelinePhotos,
       listDrafts,
       listTrash,
       daysWithEntries,
@@ -659,6 +845,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       save,
       share,
       unshare,
+      savePerspective,
+      deletePerspective,
       react,
       listComments,
       addComment,
@@ -680,8 +868,10 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       listRange,
       listAll,
       listRecent,
+      listOnThisDay,
       listPage,
       timelineSummary,
+      listTimelinePhotos,
       listDrafts,
       listTrash,
       daysWithEntries,
@@ -689,6 +879,8 @@ export function DiaryProvider({ children }: { children: ReactNode }) {
       save,
       share,
       unshare,
+      savePerspective,
+      deletePerspective,
       react,
       listComments,
       addComment,

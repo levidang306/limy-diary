@@ -36,6 +36,22 @@ export default {
       'This password signs you in. You’ll also set a separate diary passphrase that only you know.',
     haveAccount: 'Already have an account? Sign in',
   },
+  sso: {
+    continueWith: 'Continue with {provider}',
+    connecting: 'Connecting to {provider}…',
+    orEmail: 'or continue with email',
+    popupBlocked: 'Pop-ups were blocked by your browser. Allow pop-ups for this site and try again.',
+    cancelled: 'Sign-in was cancelled. You can try again anytime.',
+    failed: 'Could not sign in with {provider}. Please try again.',
+    setupTitle: 'Connect {provider} sign-in',
+    setupBody:
+      'Add your {provider} OAuth credentials in Settings → Secrets, then register this callback URL in your {provider} developer dashboard:',
+    secretsLabel: 'Required secrets',
+    callbackLabel: 'Callback URL',
+    copyUrl: 'Copy URL',
+    copied: 'Copied ✓',
+    dismiss: 'Close',
+  },
   forgotPassword: {
     title: 'Reset your password',
     subtitle: 'We’ll email you a link to choose a new one.',
@@ -106,6 +122,9 @@ export default {
     passphraseSubtitle:
       'Choose a diary passphrase. Your entries and photos are encrypted with it before they leave this device — not even Limy can read them.',
     passphraseHint: 'A short sentence of 3–4 unrelated words is strong and easy to remember.',
+    suggestPassphrase: 'Suggest a memorable passphrase',
+    suggestedNote: 'Suggested passphrase filled in below — write it down or save it in your password manager:',
+    stepProgress: 'Step {current} of 3',
     typeAgain: 'Type it again',
     noMatchYet: 'Doesn’t match yet',
     noMatch: 'The two passphrases don’t match.',

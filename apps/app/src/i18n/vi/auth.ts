@@ -38,6 +38,22 @@ const vi: Messages['auth'] = {
       'Mật khẩu này dùng để đăng nhập. Bạn sẽ đặt thêm một mật khẩu nhật ký riêng mà chỉ mình bạn biết.',
     haveAccount: 'Đã có tài khoản? Đăng nhập',
   },
+  sso: {
+    continueWith: 'Tiếp tục với {provider}',
+    connecting: 'Đang kết nối với {provider}…',
+    orEmail: 'hoặc dùng email',
+    popupBlocked: 'Trình duyệt đã chặn cửa sổ bật lên. Hãy cho phép cửa sổ bật lên rồi thử lại nhé.',
+    cancelled: 'Bạn đã hủy đăng nhập. Bạn có thể thử lại bất cứ lúc nào.',
+    failed: 'Chưa thể đăng nhập bằng {provider}. Bạn thử lại nhé.',
+    setupTitle: 'Kích hoạt đăng nhập bằng {provider}',
+    setupBody:
+      'Thêm khóa OAuth của {provider} trong Settings → Secrets, rồi thêm đường dẫn callback này vào bảng điều khiển nhà phát triển {provider}:',
+    secretsLabel: 'Biến bí mật cần thêm',
+    callbackLabel: 'Đường dẫn callback',
+    copyUrl: 'Sao chép',
+    copied: 'Đã sao chép ✓',
+    dismiss: 'Đóng',
+  },
   forgotPassword: {
     title: 'Đặt lại mật khẩu',
     subtitle: 'Chúng mình sẽ gửi email kèm đường dẫn để bạn chọn mật khẩu mới.',
@@ -108,6 +124,9 @@ const vi: Messages['auth'] = {
     passphraseSubtitle:
       'Chọn một mật khẩu nhật ký. Trang nhật ký và ảnh của bạn được mã hóa bằng mật khẩu này trước khi rời khỏi thiết bị — ngay cả Limy cũng không đọc được.',
     passphraseHint: 'Một câu ngắn gồm 3–4 từ chẳng liên quan nhau vừa mạnh vừa dễ nhớ.',
+    suggestPassphrase: 'Gợi ý mật khẩu dễ nhớ',
+    suggestedNote: 'Đã điền mật khẩu gợi ý bên dưới — bạn nhớ ghi lại hoặc lưu vào trình quản lý mật khẩu nhé:',
+    stepProgress: 'Bước {current} / 3',
     typeAgain: 'Nhập lại lần nữa',
     noMatchYet: 'Chưa khớp',
     noMatch: 'Hai mật khẩu nhật ký chưa khớp nhau.',

@@ -98,6 +98,27 @@ export const storeMyKeyRequestSchema = z.strictObject({
 });
 export type StoreMyKeyRequest = z.infer<typeof storeMyKeyRequestSchema>;
 
+export const memberAvatarSchema = z.object({
+  mediaId: z.uuid(),
+  url: z.url(),
+  thumbUrl: z.url(),
+  wrappedKey: z.string(),
+  wrapKeyVersion: z.number().int(),
+  keyScope: z.enum(['PERSONAL', 'SHARED']),
+  expiresAt: z.iso.datetime(),
+});
+export type MemberAvatar = z.infer<typeof memberAvatarSchema>;
+
+export const setAvatarRequestSchema = z.strictObject({
+  mediaId: z.uuid(),
+  /** Avatar DEK wrapped with the user's UMK (always readable by self). */
+  wrappedKeyPersonal: wrappedKeySchema,
+  /** Optional copy of the same avatar DEK wrapped with the couple CSK (so the partner can decrypt it). */
+  wrappedKeyShared: wrappedKeySchema.optional(),
+  cskVersion: z.number().int().min(1).optional(),
+});
+export type SetAvatarRequest = z.infer<typeof setAvatarRequestSchema>;
+
 export const coupleMemberSchema = z.object({
   userId: z.uuid(),
   displayName: z.string(),
@@ -107,6 +128,8 @@ export const coupleMemberSchema = z.object({
   publicKey: z.string().nullable(),
   /** NEEDS_RESHARE: this member reset their diary and needs the partner to hand the key over again. */
   keyStatus: z.enum(['OK', 'NEEDS_RESHARE', 'RESHARED']),
+  /** Encrypted portrait for this member (decrypted with CSK for partner, or UMK for self). */
+  avatar: memberAvatarSchema.nullable().optional(),
 });
 export type CoupleMember = z.infer<typeof coupleMemberSchema>;
 

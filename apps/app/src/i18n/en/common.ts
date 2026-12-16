@@ -29,6 +29,7 @@ export default {
     ourDiary: 'Our Diary',
     write: 'Write',
     create: 'Create',
+    space: 'Our Space',
     memories: 'Memories',
     export: 'Export',
     profile: 'Profile',

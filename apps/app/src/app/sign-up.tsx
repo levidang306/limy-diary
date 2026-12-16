@@ -8,6 +8,7 @@ import { AuthScreen } from '@/components/auth-screen';
 import { Button } from '@/components/button';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
+import { SsoButtons } from '@/components/sso-buttons';
 import { Text } from '@/components/text';
 import { TextField, type TextFieldHandle } from '@/components/text-field';
 import { useI18n } from '@/i18n';
@@ -47,6 +48,7 @@ export default function SignUp() {
     <AuthScreen title={t('auth.signUp.title')} subtitle={t('auth.signUp.subtitle')}>
       {!signupsOpen && !formMessage ? <Notice>{t('auth.signUp.closed')}</Notice> : null}
       {formMessage ? <Notice tone="error">{formMessage}</Notice> : null}
+      <SsoButtons disabled={busy || !signupsOpen} onError={setError} />
       <TextField
         label={t('auth.fields.yourName')}
         value={name}

@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/auth-context';
 import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
+import { CoupleAvatar } from '@/components/couple-avatar';
 import { CoupleCard } from '@/components/couple-card';
 import { Notice } from '@/components/notice';
 import { Screen } from '@/components/screen';
@@ -16,13 +17,16 @@ import { daysTogether, useCouple } from '@/couple/couple-store';
 import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
 import { formatDay, fromDay, today } from '@/lib/dates';
+import { pickAvatarPhoto } from '@/lib/photos';
+import { useRituals } from '@/rituals/rituals-store';
 import { spacing } from '@/theme';
 
-/** Couple space settings: names, the day you got together, invites, leaving. */
+/** Couple space settings: names, encrypted portrait, the day you got together, invites, leaving. */
 export default function CoupleSettings() {
   const { user } = useAuth();
   const { t, locale } = useI18n();
   const couple = useCouple();
+  const rituals = useRituals();
   const [title, setTitle] = useState(couple.profile.title ?? '');
   const [startDate, setStartDate] = useState(couple.profile.startDate ?? null);
   const [picking, setPicking] = useState(false);
@@ -32,6 +36,7 @@ export default function CoupleSettings() {
   });
   const [msg, setMsg] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [confirm, setConfirm] = useState('');
 
@@ -76,12 +81,72 @@ export default function CoupleSettings() {
     }
   }
 
+  async function updatePortrait() {
+    setMsg(null);
+    try {
+      const picked = await pickAvatarPhoto();
+      if (!picked) return;
+      setAvatarBusy(true);
+      await rituals.uploadMyAvatar(picked);
+    } catch (e) {
+      setMsg({
+        tone: 'error',
+        text: e instanceof Error ? e.message : t('common.genericError'),
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
   const days = daysTogether(startDate ?? undefined);
   const longDate = (d: string) =>
     formatDay(d, locale, { day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <Screen title={t('settings.couple.title')} subtitle={t('settings.couple.subtitle')}>
       <CoupleCard />
+
+      <Card>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <CoupleAvatar name={user?.displayName} avatar={rituals.myAvatar} size={56} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text variant="heading">{t('rituals.avatar.title')}</Text>
+            <Text variant="caption" color="textMuted">
+              {t('rituals.avatar.hint')}
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+          <View style={{ flex: 1 }}>
+            <Button
+              label={
+                avatarBusy
+                  ? t('rituals.avatar.uploading')
+                  : rituals.myAvatar
+                    ? t('rituals.avatar.change')
+                    : t('rituals.avatar.upload')
+              }
+              variant="secondary"
+              loading={avatarBusy}
+              onPress={updatePortrait}
+            />
+          </View>
+          {rituals.myAvatar ? (
+            <Button
+              label={t('rituals.avatar.remove')}
+              variant="secondary"
+              disabled={avatarBusy}
+              onPress={async () => {
+                setAvatarBusy(true);
+                try {
+                  await rituals.removeMyAvatar();
+                } finally {
+                  setAvatarBusy(false);
+                }
+              }}
+            />
+          ) : null}
+        </View>
+      </Card>
 
       {couple.partner ? (
         <Card>

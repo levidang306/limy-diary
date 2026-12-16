@@ -7,9 +7,11 @@ import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
 import { EmptyState } from '@/components/empty-state';
 import { EntryCard } from '@/components/entry-card';
+import { Icon } from '@/components/icon';
+import { ListScreen } from '@/components/list-screen';
 import { Notice } from '@/components/notice';
-import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
+import { SkeletonCard } from '@/components/skeleton';
 import { Text } from '@/components/text';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
 import { useI18n } from '@/i18n';
@@ -47,7 +49,6 @@ export default function MyDiaryScreen() {
     return () => {
       cancelled = true;
     };
-    // `diary.version` refreshes after saves/deletes elsewhere.
   }, [cal.y, cal.m, diary, diary.version, t]);
 
   useEffect(() => {
@@ -83,9 +84,10 @@ export default function MyDiaryScreen() {
     [entries, selected],
   );
   const searching = query.trim().length > 0;
+  const listData = searching ? (results ?? []) : shown;
 
-  return (
-    <Screen title={t('common.nav.myDiary')} subtitle={t('diary.my.subtitle')}>
+  const header = (
+    <>
       <Segmented
         options={[
           { value: 'mine', label: t('diary.tabs.mine') },
@@ -96,7 +98,7 @@ export default function MyDiaryScreen() {
       />
 
       <View style={[styles.search, { backgroundColor: c.surface, borderColor: c.border }]}>
-        <Text color="textMuted">⌕</Text>
+        <Icon name="search" size={18} color={c.textMuted} />
         <TextInput
           value={query}
           onChangeText={(q) => {
@@ -113,16 +115,11 @@ export default function MyDiaryScreen() {
       {error ? <Notice tone="error">{error}</Notice> : null}
 
       {searching ? (
-        <View style={{ gap: spacing.md }}>
-          <Text variant="caption" color="textMuted">
-            {results === null
-              ? t('diary.my.searching')
-              : `${t('common.count.results', { count: results.length })} · ${t('diary.my.searchedOnDevice')}`}
-          </Text>
-          {results?.map((e) => (
-            <EntryCard key={e.id} entry={e} />
-          ))}
-        </View>
+        <Text variant="caption" color="textMuted">
+          {results === null
+            ? t('diary.my.searching')
+            : `${t('common.count.results', { count: results.length })} · ${t('diary.my.searchedOnDevice')}`}
+        </Text>
       ) : (
         <>
           <Card>
@@ -175,27 +172,46 @@ export default function MyDiaryScreen() {
           </View>
 
           {entries === null && !error ? (
-            <Text color="textMuted">{t('common.status.loading')}</Text>
+            <View style={{ gap: spacing.md }}>
+              <SkeletonCard lines={2} />
+              <SkeletonCard lines={2} />
+            </View>
           ) : null}
-          {entries !== null && shown.length === 0 ? (
-            <EmptyState
-              emoji={selected ? '🌙' : '📖'}
-              title={selected ? t('diary.my.emptyDayTitle') : t('diary.my.emptyMonthTitle')}
-              body={selected ? t('diary.my.emptyDayBody') : t('diary.my.emptyMonthBody')}
-            />
-          ) : null}
-          {shown.map((e) => (
-            <EntryCard key={e.id} entry={e} />
-          ))}
+        </>
+      )}
+    </>
+  );
 
-          <Pressable onPress={() => router.push('/diary/trash')} accessibilityRole="link">
+  return (
+    <ListScreen
+      title={t('common.nav.myDiary')}
+      subtitle={t('diary.my.subtitle')}
+      header={header}
+      data={listData}
+      keyExtractor={(e) => e.id}
+      renderItem={({ item }) => <EntryCard entry={item} />}
+      empty={
+        searching || entries === null || error ? null : (
+          <EmptyState
+            title={selected ? t('diary.my.emptyDayTitle') : t('diary.my.emptyMonthTitle')}
+            body={selected ? t('diary.my.emptyDayBody') : t('diary.my.emptyMonthBody')}
+          />
+        )
+      }
+      footer={
+        searching ? null : (
+          <Pressable
+            onPress={() => router.push('/diary/trash')}
+            accessibilityRole="link"
+            style={{ paddingVertical: spacing.md }}
+          >
             <Text variant="caption" color="textMuted" center>
               {t('diary.trash.title')}
             </Text>
           </Pressable>
-        </>
-      )}
-    </Screen>
+        )
+      }
+    />
   );
 }
 

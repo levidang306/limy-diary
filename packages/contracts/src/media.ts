@@ -1,22 +1,29 @@
 /**
- * Encrypted photos (docs/API.md "Media", docs/ENCRYPTION.md §5). Clients upload ciphertext straight
- * to object storage with presigned URLs; the API only brokers URLs, sizes and ownership.
+ * Encrypted media (docs/API.md "Media", docs/ENCRYPTION.md §5). Clients upload ciphertext straight
+ * to object storage with presigned URLs; the API only brokers URLs, sizes, kind and ownership.
  */
 import { z } from 'zod';
 
-/** Ceiling for one encrypted photo. Clients compress to ~0.4 MB, so this is generous. */
+/** Ceiling for one encrypted file (photos ~0.4 MB, 2-min voice notes ~1.5 MB). */
 export const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
 export const MAX_THUMB_BYTES = 1024 * 1024;
 export const MAX_MEDIA_PER_ENTRY = 10;
+export const MAX_VOICE_DURATION_MS = 120_000;
+
+export const mediaKindSchema = z.enum(['PHOTO', 'AUDIO', 'AVATAR']);
+export type MediaKind = z.infer<typeof mediaKindSchema>;
 
 export const createUploadsRequestSchema = z.strictObject({
   items: z
     .array(
       z.strictObject({
-        /** Client-generated UUID, bound into the photo's ciphertext before upload. */
+        /** Client-generated UUID, bound into the media's ciphertext before upload. */
         id: z.uuid(),
+        kind: mediaKindSchema.default('PHOTO'),
         byteSize: z.number().int().min(41).max(MAX_MEDIA_BYTES),
-        thumbSize: z.number().int().min(41).max(MAX_THUMB_BYTES),
+        /** Required for PHOTO & AVATAR; 0 allowed for AUDIO (no thumbnail). */
+        thumbSize: z.number().int().min(0).max(MAX_THUMB_BYTES),
+        durationMs: z.number().int().min(100).max(MAX_VOICE_DURATION_MS).optional(),
       }),
     )
     .min(1)
@@ -26,6 +33,7 @@ export type CreateUploadsRequest = z.infer<typeof createUploadsRequestSchema>;
 
 export const uploadTargetSchema = z.object({
   id: z.uuid(),
+  kind: mediaKindSchema.default('PHOTO'),
   putUrl: z.url(),
   thumbPutUrl: z.url(),
   expiresAt: z.iso.datetime(),
@@ -34,11 +42,13 @@ export const createUploadsResponseSchema = z.object({ items: z.array(uploadTarge
 export type UploadTarget = z.infer<typeof uploadTargetSchema>;
 export type CreateUploadsResponse = z.infer<typeof createUploadsResponseSchema>;
 
-/** Attached photo as returned inside an entry: short-lived signed download URLs for ciphertext. */
+/** Attached media as returned inside an entry: short-lived signed download URLs for ciphertext. */
 export const entryMediaSchema = z.object({
   id: z.uuid(),
+  kind: mediaKindSchema.default('PHOTO'),
   position: z.number().int(),
   byteSize: z.number().int(),
+  durationMs: z.number().int().nullable().optional(),
   url: z.url(),
   thumbUrl: z.url(),
   expiresAt: z.iso.datetime(),
@@ -61,3 +71,12 @@ export const payloadMediaSchema = z.object({
   caption: z.string().max(500).optional(),
 });
 export type PayloadMedia = z.infer<typeof payloadMediaSchema>;
+
+/** Voice note metadata kept *inside* the encrypted entry payload (MIME type & duration are private). */
+export const payloadAudioSchema = z.object({
+  id: z.uuid(),
+  durationMs: z.number().int().positive().max(MAX_VOICE_DURATION_MS),
+  mimeType: z.string().max(64).default('audio/mp4'),
+  label: z.string().max(120).optional(),
+});
+export type PayloadAudio = z.infer<typeof payloadAudioSchema>;

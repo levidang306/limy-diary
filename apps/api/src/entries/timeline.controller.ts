@@ -1,4 +1,9 @@
-import { timelineSummaryQuerySchema, type TimelineSummaryResponse } from '@limy/contracts';
+import {
+  timelinePhotosQuerySchema,
+  timelineSummaryQuerySchema,
+  type TimelinePhotosResponse,
+  type TimelineSummaryResponse,
+} from '@limy/contracts';
 import { Controller, Get, Query } from '@nestjs/common';
 import type { z } from 'zod';
 
@@ -17,5 +22,15 @@ export class TimelineController {
     query: z.output<typeof timelineSummaryQuerySchema>,
   ): Promise<TimelineSummaryResponse> {
     return this.entries.timelineSummary(actor.userId, query.scope, query.granularity);
+  }
+
+  /** Curated Shared Photo Gallery: fast paginated media-only feed. */
+  @Get('photos')
+  photos(
+    @CurrentActor() actor: Actor,
+    @Query({ schema: timelinePhotosQuerySchema })
+    query: z.output<typeof timelinePhotosQuerySchema>,
+  ): Promise<TimelinePhotosResponse> {
+    return this.entries.timelinePhotos(actor.userId, query.scope, query.cursor, query.limit);
   }
 }

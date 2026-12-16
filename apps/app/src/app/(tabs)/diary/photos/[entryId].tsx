@@ -19,7 +19,8 @@ export default function PhotoViewer() {
   const close = () =>
     router.canGoBack() ? router.back() : router.replace(`/diary/entry/${entryId}`);
 
-  if (!entry || entry.media.length === 0) {
+  const photos = (entry?.media ?? []).filter((m) => m.kind !== 'AUDIO');
+  if (!entry || photos.length === 0) {
     return (
       <SafeAreaView style={styles.root}>
         <Pressable onPress={close} accessibilityRole="button" style={styles.close}>
@@ -28,14 +29,14 @@ export default function PhotoViewer() {
       </SafeAreaView>
     );
   }
-  const media = entry.media[Math.min(index, entry.media.length - 1)]!;
+  const media = photos[Math.min(index, photos.length - 1)]!;
   const caption = entry.payload?.media?.find((m) => m.id === media.id)?.caption;
 
   return (
     <SafeAreaView style={styles.root}>
       <View style={styles.bar}>
         <Text style={styles.light}>
-          {index + 1} / {entry.media.length}
+          {index + 1} / {photos.length}
         </Text>
         <Pressable onPress={close} accessibilityRole="button" hitSlop={12}>
           <Text variant="bodyStrong" style={styles.light}>
@@ -69,7 +70,7 @@ export default function PhotoViewer() {
           </Text>
         </Pressable>
         <Pressable
-          disabled={index >= entry.media.length - 1}
+          disabled={index >= photos.length - 1}
           onPress={() => setIndex(index + 1)}
           accessibilityRole="button"
           accessibilityLabel={t('diary.photos.next')}
@@ -77,7 +78,7 @@ export default function PhotoViewer() {
         >
           <Text
             variant="title"
-            style={[styles.light, index >= entry.media.length - 1 && { opacity: 0.3 }]}
+            style={[styles.light, index >= photos.length - 1 && { opacity: 0.3 }]}
           >
             ›
           </Text>

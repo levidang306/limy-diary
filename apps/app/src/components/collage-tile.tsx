@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import type { DiaryEntry } from '@/diary/diary-store';
 import { radii, shadows, spacing, useTheme } from '@/theme';
 
+import { Icon } from './icon';
 import { moodEmoji } from './mood-picker';
 import { EncryptedImage } from './photo-thumb';
 import { Text } from './text';
@@ -13,7 +14,8 @@ function pickPhotos(covers: DiaryEntry[]) {
   for (let round = 0; out.length < 4 && round < 10; round++) {
     let added = false;
     for (const e of covers) {
-      const m = e.media[round];
+      const photosOnly = e.media.filter((m) => m.kind !== 'AUDIO');
+      const m = photosOnly[round];
       if (m && out.length < 4) {
         out.push({ entry: e, media: m });
         added = true;
@@ -56,9 +58,11 @@ export function CollageTile({
       <View style={[styles.frame, { backgroundColor: c.surfaceMuted }]}>
         {n === 0 ? (
           <View style={styles.placeholder}>
-            <Text style={{ fontSize: 28, lineHeight: 34 }}>
-              {moods.slice(0, 3).join(' ') || '📖'}
-            </Text>
+            {moods.length ? (
+              <Text style={{ fontSize: 28, lineHeight: 34 }}>{moods.slice(0, 3).join(' ')}</Text>
+            ) : (
+              <Icon name="book" size={28} color={c.textMuted} />
+            )}
           </View>
         ) : (
           <View style={styles.grid}>

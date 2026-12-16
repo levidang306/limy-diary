@@ -1,17 +1,25 @@
 import type { EntryMedia } from '@limy/contracts';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View, type ViewStyle } from 'react-native';
+import { memo, useEffect, useState } from 'react';
+import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { useI18n } from '@/i18n';
 import { getCrypto } from '@/lib/crypto';
 import { loadPhotoUri } from '@/lib/photos';
 import { radii, useTheme } from '@/theme';
 
-import { Text } from './text';
+import { Icon } from './icon';
 
-/** Downloads a photo's ciphertext, decrypts it on the device and shows it. */
-export function EncryptedImage({
+const ExpoImage = Image as unknown as React.ComponentType<{
+  source: { uri: string };
+  style?: unknown;
+  contentFit?: 'cover' | 'contain';
+  accessibilityLabel?: string;
+  transition?: number;
+}>;
+
+/** Downloads a photo's ciphertext, decrypts it on the device and shows it. Memoized for smooth lists. */
+export const EncryptedImage = memo(function EncryptedImage({
   dek,
   media,
   variant = 'thumb',
@@ -56,23 +64,19 @@ export function EncryptedImage({
   return (
     <View style={[styles.box, { backgroundColor: c.surfaceMuted }, style]}>
       {uri ? (
-        <Image
+        <ExpoImage
           source={{ uri }}
           style={StyleSheet.absoluteFill}
           contentFit={contentFit}
           accessibilityLabel={accessibilityLabel ?? t('diary.photos.label')}
-          transition={150}
+          transition={160}
         />
       ) : failed || !dek ? (
-        <Text variant="caption" color="textMuted">
-          🔒
-        </Text>
-      ) : (
-        <ActivityIndicator color={c.textMuted} />
-      )}
+        <Icon name="lock" size={16} color={c.textMuted} />
+      ) : null}
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   box: {

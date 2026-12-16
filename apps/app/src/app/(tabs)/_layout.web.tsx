@@ -10,7 +10,7 @@ import { breakpoints, radii, spacing, useTheme } from '@/theme';
 
 type Item = { href: Href; label: MessageKey; icon: string; match: (p: string) => boolean };
 
-/** Web navigation (PRD §6): Home · My Diary · Our Diary · Memories · Export · Settings. */
+/** Web navigation: Home · My Diary · Our Diary · Our Space · Memories · Export · Settings. */
 const ITEMS: Item[] = [
   { href: '/', label: 'common.nav.home', icon: 'home', match: (p) => p === '/' },
   {
@@ -24,6 +24,12 @@ const ITEMS: Item[] = [
     label: 'common.nav.ourDiary',
     icon: 'favorite',
     match: (p) => p.startsWith('/diary/our'),
+  },
+  {
+    href: '/space',
+    label: 'common.nav.space',
+    icon: 'auto_awesome',
+    match: (p) => p.startsWith('/space'),
   },
   {
     href: '/memories',
@@ -45,7 +51,7 @@ const ITEMS: Item[] = [
   },
 ];
 
-/** Narrow web (phone browsers) mirrors the mobile tab bar. */
+/** Narrow web (phone browsers): 5 thumb-ergonomic hubs (Write is 1 tap from Home & Diary). */
 const MOBILE_ITEMS: Item[] = [
   ITEMS[0]!,
   {
@@ -54,8 +60,8 @@ const MOBILE_ITEMS: Item[] = [
     icon: 'menu_book',
     match: (p) => p.startsWith('/diary'),
   },
-  { href: '/create', label: 'common.nav.write', icon: 'add_circle', match: (p) => p === '/create' },
   ITEMS[3]!,
+  ITEMS[4]!,
   {
     href: '/profile',
     label: 'common.nav.profile',

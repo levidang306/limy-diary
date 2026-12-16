@@ -4,18 +4,23 @@ import enCommon from './en/common';
 import enDiary from './en/diary';
 import enErrors from './en/errors';
 import enMemories from './en/memories';
+import enRituals from './en/rituals';
 import enSettings from './en/settings';
+import enWidgets from './en/widgets';
 import viAuth from './vi/auth';
 import viCommon from './vi/common';
 import viDiary from './vi/diary';
 import viErrors from './vi/errors';
 import viMemories from './vi/memories';
+import viRituals from './vi/rituals';
 import viSettings from './vi/settings';
+import viWidgets from './vi/widgets';
 
 /**
  * Namespaces: common (shared words, nav), errors (API error codes), auth (sign-in, onboarding,
- * unlock, join), diary (write/read/calendar/social), memories (timeline, book, film), settings
- * (profile, couple, devices, report, delete, home).
+ * unlock, join), diary (write/read/calendar/social), memories (timeline, book, film), rituals
+ * (daily questions, mood pulse, love notes, countdowns, bucket list, time capsules, voice, avatars),
+ * settings (profile, couple, devices, report, delete, home).
  */
 export const en = {
   common: enCommon,
@@ -23,7 +28,9 @@ export const en = {
   auth: enAuth,
   diary: enDiary,
   memories: enMemories,
+  rituals: enRituals,
   settings: enSettings,
+  widgets: enWidgets,
 };
 
 type Widen<T> = T extends string
@@ -41,5 +48,7 @@ export const vi: Messages = {
   auth: viAuth,
   diary: viDiary,
   memories: viMemories,
+  rituals: viRituals,
   settings: viSettings,
+  widgets: viWidgets,
 };

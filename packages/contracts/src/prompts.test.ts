@@ -12,8 +12,8 @@ import {
 } from './prompts.js';
 
 describe('prompts', () => {
-  it('all prompts conform to couplePromptSchema with non-empty en and vi strings', () => {
-    expect(COUPLE_PROMPTS.length).toBeGreaterThanOrEqual(30);
+  it('all prompts conform to couplePromptSchema with 100+ unique non-empty en and vi strings', () => {
+    expect(COUPLE_PROMPTS.length).toBeGreaterThanOrEqual(100);
 
     const ids = new Set<string>();
     for (const p of COUPLE_PROMPTS) {
@@ -26,11 +26,11 @@ describe('prompts', () => {
     }
   });
 
-  it('all categories have prompts', () => {
-    const categories: PromptCategory[] = ['daily', 'memory', 'gratitude', 'deep', 'fun'];
+  it('all categories including ldr have ample curated prompts', () => {
+    const categories: PromptCategory[] = ['daily', 'memory', 'gratitude', 'deep', 'fun', 'ldr'];
     for (const cat of categories) {
       const items = getPromptsByCategory(cat);
-      expect(items.length).toBeGreaterThanOrEqual(4);
+      expect(items.length).toBeGreaterThanOrEqual(15);
       for (const item of items) {
         expect(item.category).toBe(cat);
       }
@@ -61,23 +61,21 @@ describe('prompts', () => {
     expect(p1.id).toBe(p1Again.id);
 
     const p2 = getDailyPrompt(date2);
-    // Across consecutive days, prompts vary
     expect(p2.id).toBeDefined();
   });
 
   it('getRandomPrompt respects excludeId', () => {
     const current = COUPLE_PROMPTS[0]!;
-    // Run multiple times to verify excludeId is respected
     for (let i = 0; i < 20; i++) {
       const random = getRandomPrompt({ excludeId: current.id });
       expect(random.id).not.toBe(current.id);
     }
   });
 
-  it('getRandomPrompt filters by category when specified', () => {
+  it('getRandomPrompt filters by category when specified including ldr', () => {
     for (let i = 0; i < 20; i++) {
-      const random = getRandomPrompt({ category: 'deep' });
-      expect(random.category).toBe('deep');
+      const random = getRandomPrompt({ category: 'ldr' });
+      expect(random.category).toBe('ldr');
     }
   });
 });

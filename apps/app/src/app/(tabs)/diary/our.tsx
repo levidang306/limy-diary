@@ -7,9 +7,10 @@ import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
 import { EmptyState } from '@/components/empty-state';
 import { EntryCard } from '@/components/entry-card';
+import { ListScreen } from '@/components/list-screen';
 import { Notice } from '@/components/notice';
-import { Screen } from '@/components/screen';
 import { Segmented } from '@/components/segmented';
+import { SkeletonCard } from '@/components/skeleton';
 import { Text } from '@/components/text';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary, type DiaryEntry } from '@/diary/diary-store';
@@ -58,13 +59,8 @@ export default function OurDiaryScreen() {
   );
   const partner = couple.partner?.displayName;
 
-  return (
-    <Screen
-      title={t('common.nav.ourDiary')}
-      subtitle={
-        partner ? t('diary.our.subtitleWithName', { name: partner }) : t('diary.our.subtitle')
-      }
-    >
+  const header = (
+    <>
       <Segmented
         options={[
           { value: 'mine', label: t('diary.tabs.mine') },
@@ -78,9 +74,9 @@ export default function OurDiaryScreen() {
         }}
       />
 
-      {couple.status === 'loading' ? <Text color="textMuted">{t('diary.opening')}</Text> : null}
+      {couple.status === 'loading' ? <SkeletonCard lines={2} /> : null}
       {couple.status === 'none' || couple.status === 'error' ? (
-        <EmptyState emoji="💌" title={t('diary.our.aloneTitle')} body={t('diary.our.aloneBody')}>
+        <EmptyState title={t('diary.our.aloneTitle')} body={t('diary.our.aloneBody')}>
           <Button
             label={t('diary.our.invite')}
             variant="secondary"
@@ -127,25 +123,39 @@ export default function OurDiaryScreen() {
           </View>
 
           {entries === null && !error ? (
-            <Text color="textMuted">{t('common.status.loading')}</Text>
+            <View style={{ gap: spacing.md }}>
+              <SkeletonCard lines={2} />
+              <SkeletonCard lines={2} />
+            </View>
           ) : null}
-          {entries !== null && shown.length === 0 ? (
-            <EmptyState
-              emoji={selected ? '🌙' : '💞'}
-              title={selected ? t('diary.our.emptyDayTitle') : t('diary.our.emptyTitle')}
-              body={
-                partner
-                  ? t('diary.our.emptyBodyWithName', { name: partner })
-                  : t('diary.our.emptyBody')
-              }
-            />
-          ) : null}
-          {shown.map((e) => (
-            <EntryCard key={e.id} entry={e} />
-          ))}
         </>
       ) : null}
-    </Screen>
+    </>
+  );
+
+  return (
+    <ListScreen
+      title={t('common.nav.ourDiary')}
+      subtitle={
+        partner ? t('diary.our.subtitleWithName', { name: partner }) : t('diary.our.subtitle')
+      }
+      header={header}
+      data={inSpace ? shown : []}
+      keyExtractor={(e) => e.id}
+      renderItem={({ item }) => <EntryCard entry={item} />}
+      empty={
+        inSpace && entries !== null && !error ? (
+          <EmptyState
+            title={selected ? t('diary.our.emptyDayTitle') : t('diary.our.emptyTitle')}
+            body={
+              partner
+                ? t('diary.our.emptyBodyWithName', { name: partner })
+                : t('diary.our.emptyBody')
+            }
+          />
+        ) : null
+      }
+    />
   );
 }
 

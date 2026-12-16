@@ -10,6 +10,7 @@ import { radii, spacing, useTheme } from '@/theme';
 
 import { Button } from './button';
 import { Card } from './card';
+import { Icon } from './icon';
 import { moodEmoji } from './mood-picker';
 import { EncryptedImage } from './photo-thumb';
 import { Text } from './text';
@@ -28,6 +29,7 @@ export function OnThisDayCard({ memory, onPress, style }: OnThisDayCardProps) {
   const { entry, yearsAgo, monthsAgo, kind } = memory;
   const emoji = moodEmoji(entry.payload?.mood);
   const shared = entry.scope === 'SHARED';
+  const photos = entry.media.filter((m) => m.kind !== 'AUDIO');
 
   const timeLabel =
     kind === 'year'
@@ -41,35 +43,29 @@ export function OnThisDayCard({ memory, onPress, style }: OnThisDayCardProps) {
       onPress={handleOpen}
       style={{
         backgroundColor: scheme === 'light' ? c.primarySoft : c.surfaceMuted,
-        borderColor: c.primary,
+        borderColor: c.border,
         ...style,
       }}
       accessibilityLabel={`${t('settings.home.onThisDayTag')}: ${entryHeadline(entry, t)}`}
     >
       <View style={styles.headerRow}>
-        <View style={styles.tagBadge}>
-          <Text variant="label" color="primary" style={styles.tagText}>
-            ✨ {t('settings.home.onThisDayTag')}
+        <View style={styles.eyebrowRow}>
+          <Icon name="sparkles" size={14} color={c.primary} />
+          <Text variant="label" color="primary" upper>
+            {t('settings.home.onThisDayTag')} · {timeLabel}
           </Text>
         </View>
-        <View style={[styles.timePill, { backgroundColor: c.surface }]}>
-          <Text variant="caption" color="primary" style={{ fontWeight: '600' }}>
-            {timeLabel}
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.dateRow}>
-        <Text variant="label" color="textMuted">
-          {formatDay(entry.occurredOn, locale, {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          })}
-          {shared ? ` · 💞 ${authorName(entry.authorId)}` : ''}
-        </Text>
         {emoji ? <Text style={{ fontSize: 18, lineHeight: 22 }}>{emoji}</Text> : null}
       </View>
+
+      <Text variant="label" color="textMuted">
+        {formatDay(entry.occurredOn, locale, {
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        })}
+        {shared ? ` · ${authorName(entry.authorId)}` : ''}
+      </Text>
 
       <Text variant="heading" numberOfLines={2}>
         {entryHeadline(entry, t)}
@@ -81,14 +77,14 @@ export function OnThisDayCard({ memory, onPress, style }: OnThisDayCardProps) {
         </Text>
       ) : null}
 
-      {entry.media.length ? (
+      {photos.length ? (
         <View style={styles.thumbs}>
-          {entry.media.slice(0, 3).map((m) => (
+          {photos.slice(0, 3).map((m) => (
             <EncryptedImage key={m.id} dek={entry.dek} media={m} style={styles.thumb} />
           ))}
-          {entry.media.length > 3 ? (
+          {photos.length > 3 ? (
             <Text variant="label" color="textMuted" style={{ alignSelf: 'center' }}>
-              +{entry.media.length - 3}
+              +{photos.length - 3}
             </Text>
           ) : null}
         </View>
@@ -110,26 +106,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  tagBadge: {
+  eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  tagText: {
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
-  timePill: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.xs,
+    flexShrink: 1,
   },
   bodySnippet: {
-    lineHeight: 20,
+    lineHeight: 22,
     fontStyle: 'italic',
   },
   thumbs: {

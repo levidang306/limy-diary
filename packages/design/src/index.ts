@@ -32,6 +32,7 @@ export interface ColorScheme {
   surface: string;
   surfaceMuted: string;
   border: string;
+  hairline: string;
   text: string;
   textMuted: string;
   textInverse: string;
@@ -40,7 +41,9 @@ export interface ColorScheme {
   primarySoft: string;
   accent: string;
   success: string;
+  successSoft: string;
   warning: string;
+  warningSoft: string;
   danger: string;
   tabBar: string;
 }
@@ -51,6 +54,7 @@ export const colors: { light: ColorScheme; dark: ColorScheme } = {
     surface: palette.cream50,
     surfaceMuted: palette.beige200,
     border: palette.beige300,
+    hairline: 'rgba(59, 47, 47, 0.08)',
     text: palette.ink900,
     textMuted: palette.ink500,
     textInverse: palette.white,
@@ -59,7 +63,9 @@ export const colors: { light: ColorScheme; dark: ColorScheme } = {
     primarySoft: palette.blush200,
     accent: palette.blush400,
     success: palette.sage500,
+    successSoft: '#EBF2EA',
     warning: palette.amber500,
+    warningSoft: '#FBF1DF',
     danger: palette.danger600,
     tabBar: palette.cream50,
   },
@@ -68,6 +74,7 @@ export const colors: { light: ColorScheme; dark: ColorScheme } = {
     surface: palette.charcoal800,
     surfaceMuted: palette.charcoal700,
     border: '#463B39',
+    hairline: 'rgba(245, 236, 230, 0.09)',
     text: '#F5ECE6',
     textMuted: palette.ink300,
     textInverse: palette.charcoal900,
@@ -76,7 +83,9 @@ export const colors: { light: ColorScheme; dark: ColorScheme } = {
     primarySoft: '#4A2F35',
     accent: palette.rose500,
     success: palette.sage500,
+    successSoft: '#293428',
     warning: palette.amber500,
+    warningSoft: '#3D311E',
     danger: '#E57368',
     tabBar: palette.charcoal800,
   },
@@ -99,36 +108,36 @@ export const fontFamilies = {
 } as const;
 
 export const typeScale = {
-  display: { fontSize: 34, lineHeight: 40, fontWeight: '600', family: 'serif' },
-  title: { fontSize: 26, lineHeight: 32, fontWeight: '600', family: 'serif' },
+  display: { fontSize: 36, lineHeight: 42, fontWeight: '600', family: 'serif' },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: '600', family: 'serif' },
   heading: { fontSize: 20, lineHeight: 26, fontWeight: '600', family: 'serif' },
-  body: { fontSize: 16, lineHeight: 24, fontWeight: '400', family: 'sans' },
-  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '600', family: 'sans' },
-  caption: { fontSize: 13, lineHeight: 18, fontWeight: '400', family: 'sans' },
+  body: { fontSize: 16, lineHeight: 25, fontWeight: '400', family: 'sans' },
+  bodyStrong: { fontSize: 16, lineHeight: 25, fontWeight: '600', family: 'sans' },
+  caption: { fontSize: 13, lineHeight: 19, fontWeight: '400', family: 'sans' },
   label: { fontSize: 12, lineHeight: 16, fontWeight: '600', family: 'sans' },
 } as const;
 
 export type TypeVariant = keyof typeof typeScale;
 
-/** Subtle motion: short, springy, never flashy. */
+/** Subtle motion: short, springy, never flashy (<= 200ms routine feedback). */
 export const motion = {
-  durationFast: 150,
-  durationBase: 240,
-  durationSlow: 400,
-  spring: { damping: 18, stiffness: 180, mass: 1 },
+  durationFast: 140,
+  durationBase: 200,
+  durationSlow: 360,
+  spring: { damping: 20, stiffness: 200, mass: 1 },
 } as const;
 
 export const shadows = {
   card: {
     shadowColor: '#3B2F2F',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    shadowOpacity: 0.05,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
 } as const;
 
-/** Mood options for diary entries (stored inside the encrypted payload). */
+/** Mood options for diary entries and live mood pulses (stored inside the encrypted payload). */
 export const moods = [
   { id: 'great', emoji: '🥰', label: 'Loved' },
   { id: 'good', emoji: '😊', label: 'Happy' },
@@ -140,5 +149,6 @@ export const moods = [
 export type MoodId = (typeof moods)[number]['id'];
 
 /** Layout breakpoints (dp / CSS px). */
-export const breakpoints = { tablet: 768, desktop: 1100 } as const;
-export const maxContentWidth = 720;
+export const breakpoints = { tablet: 768, desktop: 1080 } as const;
+export const maxContentWidth = 740;
+export const maxWideContentWidth = 1080;

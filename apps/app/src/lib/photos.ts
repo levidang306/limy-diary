@@ -1,4 +1,4 @@
-import { createUploadsResponseSchema } from '@limy/contracts';
+import { createUploadsResponseSchema, type MemberAvatar } from '@limy/contracts';
 import type { LimyCrypto } from '@limy/crypto';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,9 +9,11 @@ import { translate } from '@/i18n/runtime';
 import { api } from './api';
 import { base64ToBytes, bytesToBase64 } from './base64';
 
-/** Longest edge of stored photos and thumbnails (ARCHITECTURE.md §6). */
+/** Longest edge of stored photos, avatars, and thumbnails (ARCHITECTURE.md §6). */
 export const FULL_EDGE = 2048;
 export const THUMB_EDGE = 480;
+export const AVATAR_EDGE = 512;
+export const AVATAR_THUMB_EDGE = 160;
 
 export interface PickedPhoto {
   uri: string;
@@ -32,6 +34,12 @@ export interface SealedPhoto {
   thumb: Uint8Array;
 }
 
+export interface SealedAudio {
+  id: string;
+  bytes: Uint8Array;
+  durationMs: number;
+}
+
 export async function pickFromLibrary(max: number): Promise<PickedPhoto[]> {
   if (Platform.OS !== 'web') {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -39,7 +47,7 @@ export async function pickFromLibrary(max: number): Promise<PickedPhoto[]> {
   }
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
-    allowsMultipleSelection: true,
+    allowsMultipleSelection: max > 1,
     selectionLimit: max,
     orderedSelection: true,
     quality: 1,
@@ -48,6 +56,23 @@ export async function pickFromLibrary(max: number): Promise<PickedPhoto[]> {
   return res.canceled
     ? []
     : res.assets.map((a) => ({ uri: a.uri, width: a.width, height: a.height }));
+}
+
+export async function pickAvatarPhoto(): Promise<PickedPhoto | null> {
+  if (Platform.OS !== 'web') {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) throw new Error(translate('diary.errors.photoAccess'));
+  }
+  const res = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: true,
+    aspect: [1, 1],
+    quality: 0.9,
+    exif: false,
+  });
+  if (res.canceled || !res.assets[0]) return null;
+  const a = res.assets[0];
+  return { uri: a.uri, width: a.width, height: a.height };
 }
 
 export async function takePhoto(): Promise<PickedPhoto[]> {
@@ -65,7 +90,7 @@ export async function takePhoto(): Promise<PickedPhoto[]> {
 
 async function render(uri: string, edge: number, srcW: number, srcH: number, compress: number) {
   const ctx = ImageManipulator.ImageManipulator.manipulate(uri);
-  if (Math.max(srcW, srcH) > edge) {
+  if (srcW > 0 && srcH > 0 && Math.max(srcW, srcH) > edge) {
     // Pass both sides: "keep aspect ratio" via a null side yields a zero height on web.
     const scale = edge / Math.max(srcW, srcH);
     ctx.resize({ width: Math.round(srcW * scale), height: Math.round(srcH * scale) });
@@ -81,16 +106,39 @@ async function render(uri: string, edge: number, srcW: number, srcH: number, com
   return { bytes: base64ToBytes(saved.base64), w: saved.width, h: saved.height };
 }
 
-/** Resize + re-encode: full (≤ 2048 px) and thumbnail (≤ 480 px). */
+/** Resize + re-encode full (≤ 2048 px) and thumbnail (≤ 480 px) in parallel. */
 export async function processPhoto(p: PickedPhoto): Promise<ProcessedPhoto> {
-  const full = await render(p.uri, FULL_EDGE, p.width, p.height, 0.82);
-  const thumb = await render(p.uri, THUMB_EDGE, p.width, p.height, 0.72);
+  const [full, thumb] = await Promise.all([
+    render(p.uri, FULL_EDGE, p.width, p.height, 0.82),
+    render(p.uri, THUMB_EDGE, p.width, p.height, 0.72),
+  ]);
+  return { full: full.bytes, thumb: thumb.bytes, w: full.w, h: full.h };
+}
+
+/** Resize + re-encode a square portrait avatar (≤ 512 px) and small thumb (≤ 160 px). */
+export async function processAvatar(p: PickedPhoto): Promise<ProcessedPhoto> {
+  const [full, thumb] = await Promise.all([
+    render(p.uri, AVATAR_EDGE, p.width, p.height, 0.84),
+    render(p.uri, AVATAR_THUMB_EDGE, p.width, p.height, 0.76),
+  ]);
   return { full: full.bytes, thumb: thumb.bytes, w: full.w, h: full.h };
 }
 
 /** Per-photo key = BLAKE2b(entry DEK, "photo:<id>"); full and thumb are bound to their own contexts. */
 export function photoKey(c: LimyCrypto, dek: Uint8Array, id: string): Uint8Array {
   return c.deriveSubkey(dek, `photo:${id}`);
+}
+
+export function audioKey(c: LimyCrypto, dek: Uint8Array, id: string): Uint8Array {
+  return c.deriveSubkey(dek, `audio:${id}`);
+}
+
+export function avatarKeyCtx(mediaId: string, scope: 'PERSONAL' | 'SHARED', version: number) {
+  return {
+    type: scope === 'SHARED' ? 'avatar-dek-shared' : 'avatar-dek',
+    id: mediaId,
+    keyVersion: version,
+  };
 }
 
 export function sealPhoto(
@@ -104,6 +152,34 @@ export function sealPhoto(
     id,
     full: c.sealFile(key, p.full, { type: 'photo', id, keyVersion: 1 }),
     thumb: c.sealFile(key, p.thumb, { type: 'thumb', id, keyVersion: 1 }),
+  };
+}
+
+export function sealAvatar(
+  c: LimyCrypto,
+  avatarDek: Uint8Array,
+  id: string,
+  p: ProcessedPhoto,
+): SealedPhoto {
+  return {
+    id,
+    full: c.sealFile(avatarDek, p.full, { type: 'avatar', id, keyVersion: 1 }),
+    thumb: c.sealFile(avatarDek, p.thumb, { type: 'avatar-thumb', id, keyVersion: 1 }),
+  };
+}
+
+export function sealAudio(
+  c: LimyCrypto,
+  dek: Uint8Array,
+  id: string,
+  rawBytes: Uint8Array,
+  durationMs: number,
+): SealedAudio {
+  const key = audioKey(c, dek, id);
+  return {
+    id,
+    bytes: c.sealFile(key, rawBytes, { type: 'audio', id, keyVersion: 1 }),
+    durationMs,
   };
 }
 
@@ -130,9 +206,12 @@ function put(
 export async function uploadSealed(
   photo: SealedPhoto,
   onProgress?: (fraction: number) => void,
+  kind: 'PHOTO' | 'AVATAR' = 'PHOTO',
 ): Promise<void> {
   const { items } = await api.request('POST', '/v1/media/uploads', {
-    body: { items: [{ id: photo.id, byteSize: photo.full.length, thumbSize: photo.thumb.length }] },
+    body: {
+      items: [{ id: photo.id, kind, byteSize: photo.full.length, thumbSize: photo.thumb.length }],
+    },
     schema: createUploadsResponseSchema,
   });
   const target = items[0]!;
@@ -153,6 +232,39 @@ export async function uploadSealed(
   onProgress?.(1);
 }
 
+/** Reserve → PUT encrypted voice note straight to storage → confirm. */
+export async function uploadSealedAudio(
+  audio: SealedAudio,
+  onProgress?: (fraction: number) => void,
+): Promise<void> {
+  const { items } = await api.request('POST', '/v1/media/uploads', {
+    body: {
+      items: [
+        {
+          id: audio.id,
+          kind: 'AUDIO',
+          byteSize: audio.bytes.length,
+          thumbSize: 0,
+          durationMs: Math.max(100, Math.round(audio.durationMs)),
+        },
+      ],
+    },
+    schema: createUploadsResponseSchema,
+  });
+  const target = items[0]!;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await put(target.putUrl, audio.bytes, onProgress);
+      break;
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 800 * attempt));
+    }
+  }
+  await api.request('POST', `/v1/media/${audio.id}/complete`);
+  onProgress?.(1);
+}
+
 /** Retry-safe re-upload when the reservation already exists (MEDIA_EXISTS): just confirm. */
 export async function confirmUploaded(id: string): Promise<boolean> {
   try {
@@ -163,10 +275,11 @@ export async function confirmUploaded(id: string): Promise<boolean> {
   }
 }
 
-// ---- display ---------------------------------------------------------------------
+// ---- display & deduplicated cache ------------------------------------------------
 
 const cache = new Map<string, string>();
-const MAX_CACHED = 150;
+const inflight = new Map<string, Promise<string>>();
+const MAX_CACHED = 180;
 
 function remember(key: string, uri: string): string {
   cache.set(key, uri);
@@ -178,26 +291,84 @@ function remember(key: string, uri: string): string {
   return uri;
 }
 
+function deduplicated(key: string, loader: () => Promise<string>): Promise<string> {
+  const hit = cache.get(key);
+  if (hit) return Promise.resolve(hit);
+  const running = inflight.get(key);
+  if (running) return running;
+  const promise = loader()
+    .then((uri) => remember(key, uri))
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
 /** Download ciphertext from a signed URL, decrypt on device, return something <Image> can show. */
-export async function loadPhotoUri(
+export function loadPhotoUri(
   c: LimyCrypto,
   dek: Uint8Array,
   id: string,
   url: string,
   variant: 'photo' | 'thumb',
 ): Promise<string> {
-  const key = `${id}:${variant}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
-  const blob = new Uint8Array(await res.arrayBuffer());
-  const plain = c.openFile(photoKey(c, dek, id), blob, { type: variant, id, keyVersion: 1 });
-  const uri =
-    Platform.OS === 'web'
+  return deduplicated(`${id}:${variant}`, async () => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
+    const blob = new Uint8Array(await res.arrayBuffer());
+    const plain = c.openFile(photoKey(c, dek, id), blob, { type: variant, id, keyVersion: 1 });
+    return Platform.OS === 'web'
       ? URL.createObjectURL(new Blob([plain as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
       : `data:image/jpeg;base64,${bytesToBase64(plain)}`;
-  return remember(key, uri);
+  });
+}
+
+/** Download and decrypt an encrypted voice note into a playable URI (deduplicated + cached). */
+export function loadAudioUri(
+  c: LimyCrypto,
+  dek: Uint8Array,
+  id: string,
+  url: string,
+  mimeType = 'audio/mp4',
+): Promise<string> {
+  return deduplicated(`audio:${id}`, async () => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
+    const blob = new Uint8Array(await res.arrayBuffer());
+    const plain = c.openFile(audioKey(c, dek, id), blob, { type: 'audio', id, keyVersion: 1 });
+    return Platform.OS === 'web'
+      ? URL.createObjectURL(new Blob([plain as Uint8Array<ArrayBuffer>], { type: mimeType }))
+      : `data:${mimeType};base64,${bytesToBase64(plain)}`;
+  });
+}
+
+/** Download and decrypt an encrypted member avatar portrait (deduplicated + cached). */
+export function loadAvatarUri(
+  c: LimyCrypto,
+  wrappingKey: Uint8Array,
+  avatar: MemberAvatar,
+  variant: 'avatar' | 'avatar-thumb' = 'avatar-thumb',
+): Promise<string> {
+  return deduplicated(`avatar:${avatar.mediaId}:${variant}`, async () => {
+    const avatarDek = c.unwrapKey(
+      wrappingKey,
+      c.fromB64(avatar.wrappedKey),
+      avatarKeyCtx(avatar.mediaId, avatar.keyScope, avatar.wrapKeyVersion),
+    );
+    const url = variant === 'avatar-thumb' ? avatar.thumbUrl : avatar.url;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(translate('diary.errors.downloadFailed', { status: res.status }));
+    const blob = new Uint8Array(await res.arrayBuffer());
+    const plain = c.openFile(avatarDek, blob, {
+      type: variant,
+      id: avatar.mediaId,
+      keyVersion: 1,
+    });
+    return Platform.OS === 'web'
+      ? URL.createObjectURL(new Blob([plain as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
+      : `data:image/jpeg;base64,${bytesToBase64(plain)}`;
+  });
 }
 
 /** Show a just-processed photo before it has been uploaded. */

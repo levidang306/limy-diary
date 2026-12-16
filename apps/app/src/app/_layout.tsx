@@ -17,7 +17,9 @@ import { CoupleProvider } from '@/couple/couple-store';
 import { DiaryProvider } from '@/diary/diary-store';
 import { installFocusStyle } from '@/lib/focus-style';
 import { capturePendingInviteFromUrl } from '@/lib/pending-invite';
+import { RitualsProvider } from '@/rituals/rituals-store';
 import { useTheme } from '@/theme';
+import { WidgetProvider } from '@/widgets/widget-store';
 
 SplashScreen.preventAutoHideAsync();
 // An invite link may arrive before sign-in; remember its code before any redirect drops the URL.
@@ -29,10 +31,14 @@ export default function RootLayout() {
     <AuthProvider>
       <I18nSync>
         <KeysProvider>
-          {/* The diary needs the couple key to open shared entries. */}
+          {/* The diary & rituals need the couple key to open shared content. */}
           <CoupleProvider>
             <DiaryProvider>
-              <RootNavigator />
+              <RitualsProvider>
+                <WidgetProvider>
+                  <RootNavigator />
+                </WidgetProvider>
+              </RitualsProvider>
             </DiaryProvider>
           </CoupleProvider>
         </KeysProvider>
@@ -124,6 +130,7 @@ function RootNavigator() {
         <Stack.Protected guard={unlocked} redirectTo={home}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="join" />
+          <Stack.Screen name="widget-action" options={{ presentation: 'modal' }} />
           <Stack.Screen
             name="lab/crypto"
             options={{ presentation: 'modal', headerShown: true, title: 'Crypto lab' }}

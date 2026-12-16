@@ -30,6 +30,7 @@ const vi: Messages['common'] = {
     ourDiary: 'Nhật ký chung',
     write: 'Viết',
     create: 'Tạo',
+    space: 'Góc hai đứa',
     memories: 'Kỷ niệm',
     export: 'Xuất sách',
     profile: 'Cá nhân',

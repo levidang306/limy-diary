@@ -17,6 +17,7 @@ import { MailModule } from './mail/mail.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ReportsModule } from './reports/reports.module.js';
+import { RitualsModule } from './rituals/rituals.module.js';
 import { SocialModule } from './social/social.module.js';
 import { UsersModule } from './users/users.module.js';
 
@@ -38,6 +39,7 @@ import { UsersModule } from './users/users.module.js';
     EntriesModule,
     CouplesModule,
     SocialModule,
+    RitualsModule,
     ReportsModule,
     AdminModule,
   ],

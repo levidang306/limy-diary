@@ -5,7 +5,12 @@
 import { z } from 'zod';
 
 import { wrappedKeySchema } from './keys.js';
-import { entryMediaSchema, mediaIdsSchema, payloadMediaSchema } from './media.js';
+import {
+  entryMediaSchema,
+  mediaIdsSchema,
+  payloadAudioSchema,
+  payloadMediaSchema,
+} from './media.js';
 
 export const entryScopeSchema = z.enum(['PERSONAL', 'SHARED']);
 export const entryStatusSchema = z.enum(['DRAFT', 'PUBLISHED']);
@@ -36,7 +41,7 @@ export const createEntryRequestSchema = z
     ciphertext,
     wrappedDek: wrappedKeySchema,
     wrapKeyVersion: z.number().int().min(1),
-    /** Uploaded (READY) photos to attach, in display order. */
+    /** Uploaded (READY) photos & voice notes to attach, in display order. */
     mediaIds: mediaIdsSchema.default([]),
   })
   .refine((v) => (v.scope === 'SHARED') === !!v.coupleSpaceId, {
@@ -52,7 +57,7 @@ export const updateEntryRequestSchema = z
     status: entryStatusSchema.optional(),
     occurredOn: dateOnly.optional(),
     ciphertext: ciphertext.optional(),
-    /** Replaces the attached photos (order = display order). Omit to leave them unchanged. */
+    /** Replaces the attached photos/voice notes (order = display order). Omit to leave them unchanged. */
     mediaIds: mediaIdsSchema.optional(),
   })
   .refine(
@@ -64,6 +69,34 @@ export const updateEntryRequestSchema = z
     'Nothing to update',
   );
 export type UpdateEntryRequest = z.infer<typeof updateEntryRequestSchema>;
+
+/** Partner's side-by-side reflection on a shared entry, sealed with the entry's DEK. */
+export const entryPerspectiveSchema = z.object({
+  id: z.uuid(),
+  entryId: z.uuid(),
+  authorId: z.uuid(),
+  ciphertext: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type EntryPerspective = z.infer<typeof entryPerspectiveSchema>;
+
+export const upsertPerspectiveRequestSchema = z.strictObject({
+  ciphertext: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/, 'must be base64url')
+    .min(60)
+    .max(32_000),
+});
+export type UpsertPerspectiveRequest = z.infer<typeof upsertPerspectiveRequestSchema>;
+
+/** Plaintext inside a partner perspective ciphertext (sealed with the entry's DEK). */
+export const perspectivePayloadSchema = z.object({
+  v: z.literal(1),
+  text: z.string().min(1).max(10_000),
+  mood: z.enum(['great', 'good', 'okay', 'low', 'bad']).optional(),
+});
+export type PerspectivePayload = z.infer<typeof perspectivePayloadSchema>;
 
 export const entrySchema = z.object({
   id: z.uuid(),
@@ -83,6 +116,8 @@ export const entrySchema = z.object({
   /** Shared entries only (empty for personal ones). */
   reactions: z.array(z.object({ userId: z.uuid(), kind: z.string() })),
   commentCount: z.number().int(),
+  /** Both-sides partner reflections on shared entries (optional for backward compatibility). */
+  perspectives: z.array(entryPerspectiveSchema).default([]),
 });
 export type Entry = z.infer<typeof entrySchema>;
 
@@ -110,6 +145,17 @@ export const entryListResponseSchema = z.object({
 });
 export type EntryListResponse = z.infer<typeof entryListResponseSchema>;
 
+/** O(1) On-This-Day server query: matches past years (or prior months on same day) using plaintext occurredOn. */
+export const onThisDayQuerySchema = z.object({
+  date: dateOnly,
+  scope: entryListScopeSchema.default('ALL'),
+});
+export type OnThisDayQuery = z.input<typeof onThisDayQuerySchema>;
+export const onThisDayResponseSchema = z.object({
+  items: z.array(entrySchema),
+});
+export type OnThisDayResponse = z.infer<typeof onThisDayResponseSchema>;
+
 export const entryDaysQuerySchema = z.object({
   from: dateOnly,
   to: dateOnly,
@@ -127,7 +173,7 @@ export const moodSchema = z.enum(['great', 'good', 'okay', 'low', 'bad']);
 
 /**
  * The plaintext inside `ciphertext` — never sent to the server unencrypted.
- * Versioned so later milestones (photos, captions) can extend it.
+ * Versioned so later milestones (photos, voice notes, captions) can extend it.
  */
 export const entryPayloadSchema = z.object({
   v: z.literal(1),
@@ -136,6 +182,8 @@ export const entryPayloadSchema = z.object({
   mood: moodSchema.optional(),
   /** Photos in display order; ids match the entry's `media`. */
   media: z.array(payloadMediaSchema).max(10).optional(),
+  /** Voice notes attached to this memory; ids match the entry's `media` with kind = AUDIO. */
+  audio: z.array(payloadAudioSchema).max(3).optional(),
 });
 export type EntryPayload = z.infer<typeof entryPayloadSchema>;
 

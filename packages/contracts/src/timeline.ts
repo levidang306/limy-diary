@@ -4,7 +4,8 @@
  */
 import { z } from 'zod';
 
-import { entryListScopeSchema, entrySchema } from './entries.js';
+import { entryListScopeSchema, entrySchema, entryScopeSchema } from './entries.js';
+import { entryMediaSchema } from './media.js';
 
 export const TIMELINE_COVERS_PER_BUCKET = 4;
 
@@ -32,3 +33,28 @@ export const timelineSummaryResponseSchema = z.object({
   buckets: z.array(timelineBucketSchema),
 });
 export type TimelineSummaryResponse = z.infer<typeof timelineSummaryResponseSchema>;
+
+/** Curated Shared Photo Gallery: fast paginated media-only feed without downloading text-only entries. */
+export const timelinePhotosQuerySchema = z.object({
+  scope: entryListScopeSchema.default('ALL'),
+  cursor: z.string().max(200).optional(),
+  limit: z.coerce.number().int().min(1).max(80).default(36),
+});
+export type TimelinePhotosQuery = z.input<typeof timelinePhotosQuerySchema>;
+
+export const timelinePhotoItemSchema = z.object({
+  media: entryMediaSchema,
+  entryId: z.uuid(),
+  authorId: z.uuid(),
+  scope: entryScopeSchema,
+  occurredOn: z.iso.date(),
+  wrappedDek: z.string(),
+  wrapKeyVersion: z.number().int(),
+});
+export type TimelinePhotoItem = z.infer<typeof timelinePhotoItemSchema>;
+
+export const timelinePhotosResponseSchema = z.object({
+  items: z.array(timelinePhotoItemSchema),
+  nextCursor: z.string().nullable(),
+});
+export type TimelinePhotosResponse = z.infer<typeof timelinePhotosResponseSchema>;

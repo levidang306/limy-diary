@@ -6,16 +6,20 @@ import {
   type EntryDaysResponse,
   type EntryListResponse,
   type EntryMedia,
+  type EntryPerspective as EntryPerspectiveDto,
+  type OnThisDayResponse,
   type ShareEntryRequest,
   type TimelineBucket,
+  type TimelinePhotosResponse,
   type TimelineSummaryResponse,
   type UnshareEntryRequest,
   type UpdateEntryRequest,
+  type UpsertPerspectiveRequest,
 } from '@limy/contracts';
 import { Injectable } from '@nestjs/common';
 
 import { Errors } from '../common/errors.js';
-import type { Entry, Prisma } from '../generated/prisma/client.js';
+import { Prisma, type Entry, type EntryPerspective } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -27,12 +31,24 @@ const toDay = (d: Date) => d.toISOString().slice(0, 10);
 
 type ListScope = 'PERSONAL' | 'SHARED' | 'ALL';
 
+function toPerspectiveDto(p: EntryPerspective): EntryPerspectiveDto {
+  return {
+    id: p.id,
+    entryId: p.entryId,
+    authorId: p.authorId,
+    ciphertext: b64(p.ciphertext),
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+  };
+}
+
 export function toEntryDto(
   e: Entry,
   extras: {
     media?: EntryMedia[];
     reactions?: { userId: string; kind: string }[];
     commentCount?: number;
+    perspectives?: EntryPerspectiveDto[];
   } = {},
 ): EntryDto {
   return {
@@ -52,6 +68,7 @@ export function toEntryDto(
     media: extras.media ?? [],
     reactions: extras.reactions ?? [],
     commentCount: extras.commentCount ?? 0,
+    perspectives: extras.perspectives ?? [],
   };
 }
 
@@ -64,6 +81,27 @@ function decodeCursor(raw: string): Cursor | null {
   try {
     const c = JSON.parse(Buffer.from(raw, 'base64url').toString()) as Cursor;
     return /^\d{4}-\d{2}-\d{2}$/.test(c.o) && typeof c.i === 'string' ? c : null;
+  } catch {
+    return null;
+  }
+}
+
+interface PhotoCursor {
+  o: string; // occurredOn
+  e: string; // entryId
+  p: number; // position
+  m: string; // mediaId
+}
+const encodePhotoCursor = (c: PhotoCursor) => Buffer.from(JSON.stringify(c)).toString('base64url');
+function decodePhotoCursor(raw: string): PhotoCursor | null {
+  try {
+    const c = JSON.parse(Buffer.from(raw, 'base64url').toString()) as PhotoCursor;
+    return /^\d{4}-\d{2}-\d{2}$/.test(c.o) &&
+      typeof c.e === 'string' &&
+      typeof c.p === 'number' &&
+      typeof c.m === 'string'
+      ? c
+      : null;
   } catch {
     return null;
   }
@@ -137,7 +175,7 @@ export class EntriesService {
   private async withExtras(entries: Entry[]): Promise<EntryDto[]> {
     const ids = entries.map((e) => e.id);
     const sharedIds = entries.filter((e) => e.scope === 'SHARED').map((e) => e.id);
-    const [media, reactions, counts] = await Promise.all([
+    const [media, reactions, counts, perspectives] = await Promise.all([
       this.media.forEntries(ids),
       sharedIds.length
         ? this.prisma.reaction.findMany({
@@ -152,6 +190,12 @@ export class EntriesService {
             _count: { _all: true },
           })
         : Promise.resolve([]),
+      sharedIds.length
+        ? this.prisma.entryPerspective.findMany({
+            where: { entryId: { in: sharedIds } },
+            orderBy: { createdAt: 'asc' },
+          })
+        : Promise.resolve([]),
     ]);
     return entries.map((e) =>
       toEntryDto(e, {
@@ -160,6 +204,7 @@ export class EntriesService {
           .filter((r) => r.entryId === e.id)
           .map((r) => ({ userId: r.userId, kind: r.kind })),
         commentCount: counts.find((c) => c.entryId === e.id)?._count._all ?? 0,
+        perspectives: perspectives.filter((p) => p.entryId === e.id).map(toPerspectiveDto),
       }),
     );
   }
@@ -222,6 +267,65 @@ export class EntriesService {
     };
   }
 
+  /**
+   * O(1) On-This-Day lookup: finds entries from past years on the exact same month/day,
+   * or (when no yearly matches exist) past months on the same day-of-month.
+   * Replaces O(N) full-diary scans on the Home tab.
+   */
+  async onThisDay(
+    actorId: string,
+    date: string,
+    scope: ListScope = 'ALL',
+  ): Promise<OnThisDayResponse> {
+    const space = await this.activeSpace(actorId);
+    if (scope === 'SHARED' && !space) return { items: [] };
+
+    const [yearStr, monthStr, dayStr] = date.split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+    const day = Number(dayStr);
+
+    const scopeSql =
+      scope === 'PERSONAL'
+        ? Prisma.sql`("authorId" = ${actorId}::uuid AND "scope" = 'PERSONAL'::"EntryScope")`
+        : scope === 'SHARED'
+          ? Prisma.sql`("scope" = 'SHARED'::"EntryScope" AND "coupleSpaceId" = ${space!.id}::uuid)`
+          : space
+            ? Prisma.sql`(("authorId" = ${actorId}::uuid AND "scope" = 'PERSONAL'::"EntryScope") OR ("scope" = 'SHARED'::"EntryScope" AND "coupleSpaceId" = ${space.id}::uuid))`
+            : Prisma.sql`("authorId" = ${actorId}::uuid AND "scope" = 'PERSONAL'::"EntryScope")`;
+
+    // Match exact month+day in prior years first, or same day-of-month in earlier months.
+    const matched = await this.prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+      SELECT "id"
+      FROM "Entry"
+      WHERE "status" = 'PUBLISHED'::"EntryStatus"
+        AND "deletedAt" IS NULL
+        AND ${scopeSql}
+        AND "occurredOn" < ${toDate(date)}
+        AND EXTRACT(DAY FROM "occurredOn") = ${day}
+        AND (
+          (EXTRACT(MONTH FROM "occurredOn") = ${month} AND EXTRACT(YEAR FROM "occurredOn") < ${year})
+          OR "occurredOn" <= ${toDate(date)} - INTERVAL '25 days'
+        )
+      ORDER BY
+        CASE WHEN EXTRACT(MONTH FROM "occurredOn") = ${month} THEN 0 ELSE 1 END ASC,
+        "occurredOn" DESC,
+        "id" DESC
+      LIMIT 20
+    `);
+
+    if (matched.length === 0) return { items: [] };
+    const idOrder = matched.map((r) => r.id);
+    const entries = await this.prisma.entry.findMany({
+      where: { id: { in: idOrder } },
+    });
+    const hydrated = await this.withExtras(entries);
+    const byId = new Map(hydrated.map((e) => [e.id, e]));
+    return {
+      items: idOrder.map((id) => byId.get(id)).filter((e): e is EntryDto => !!e),
+    };
+  }
+
   /** Days in a range that have published entries — for calendar dots. No ciphertext. */
   async days(
     actorId: string,
@@ -249,8 +353,8 @@ export class EntriesService {
   }
 
   /**
-   * Month/year buckets for the timeline: counts plus a few cover entries with photos.
-   * Aggregation runs over the same access rules as `list` (published, not deleted, in scope).
+   * Month/year buckets for the timeline: counts plus up to 4 cover entries with photos.
+   * Uses SQL aggregation (no full-table Media scan into Node memory).
    */
   async timelineSummary(
     actorId: string,
@@ -258,66 +362,199 @@ export class EntriesService {
     granularity: 'month' | 'year',
   ): Promise<TimelineSummaryResponse> {
     const space = await this.activeSpace(actorId);
+    if (scope === 'SHARED' && !space) return { buckets: [] };
+
     const visible: Prisma.EntryWhereInput = {
       AND: [
         this.scopeWhere(actorId, space?.id ?? null, scope),
         { status: 'PUBLISHED', deletedAt: null },
       ],
     };
-    const period = (d: Date) => toDay(d).slice(0, granularity === 'year' ? 4 : 7);
-    const [days, photos] = await Promise.all([
-      this.prisma.entry.groupBy({
-        by: ['occurredOn'],
-        where: visible,
-        _count: { _all: true },
-        orderBy: { occurredOn: 'desc' },
-      }),
-      this.prisma.media.findMany({
-        where: { status: 'READY', entry: visible },
-        select: { entryId: true, entry: { select: { occurredOn: true } } },
-        orderBy: [{ entry: { occurredOn: 'desc' } }, { entryId: 'desc' }, { position: 'asc' }],
-      }),
+
+    const scopeSql =
+      scope === 'PERSONAL'
+        ? Prisma.sql`(e."authorId" = ${actorId}::uuid AND e."scope" = 'PERSONAL'::"EntryScope")`
+        : scope === 'SHARED'
+          ? Prisma.sql`(e."scope" = 'SHARED'::"EntryScope" AND e."coupleSpaceId" = ${space!.id}::uuid)`
+          : space
+            ? Prisma.sql`((e."authorId" = ${actorId}::uuid AND e."scope" = 'PERSONAL'::"EntryScope") OR (e."scope" = 'SHARED'::"EntryScope" AND e."coupleSpaceId" = ${space.id}::uuid))`
+            : Prisma.sql`(e."authorId" = ${actorId}::uuid AND e."scope" = 'PERSONAL'::"EntryScope")`;
+
+    const periodFormat = granularity === 'year' ? 'YYYY' : 'YYYY-MM';
+
+    const [bucketRows, coverRows] = await Promise.all([
+      this.prisma.$queryRaw<
+        {
+          period: string;
+          entryCount: bigint;
+          photoCount: bigint;
+          firstDay: Date;
+          lastDay: Date;
+        }[]
+      >(Prisma.sql`
+        SELECT
+          TO_CHAR(e."occurredOn", ${periodFormat}) AS "period",
+          COUNT(DISTINCT e."id") AS "entryCount",
+          COUNT(m."id") AS "photoCount",
+          MIN(e."occurredOn") AS "firstDay",
+          MAX(e."occurredOn") AS "lastDay"
+        FROM "Entry" e
+        LEFT JOIN "Media" m
+          ON m."entryId" = e."id"
+         AND m."status" = 'READY'::"MediaStatus"
+         AND m."kind" = 'PHOTO'::"MediaKind"
+        WHERE e."status" = 'PUBLISHED'::"EntryStatus"
+          AND e."deletedAt" IS NULL
+          AND ${scopeSql}
+        GROUP BY 1
+        ORDER BY 1 DESC
+      `),
+      this.prisma.$queryRaw<{ period: string; entryId: string }[]>(Prisma.sql`
+        SELECT "period", "entryId"
+        FROM (
+          SELECT
+            TO_CHAR(e."occurredOn", ${periodFormat}) AS "period",
+            e."id" AS "entryId",
+            ROW_NUMBER() OVER (
+              PARTITION BY TO_CHAR(e."occurredOn", ${periodFormat})
+              ORDER BY e."occurredOn" DESC, e."id" DESC
+            ) AS rn
+          FROM "Entry" e
+          WHERE e."status" = 'PUBLISHED'::"EntryStatus"
+            AND e."deletedAt" IS NULL
+            AND ${scopeSql}
+            AND EXISTS (
+              SELECT 1 FROM "Media" m
+              WHERE m."entryId" = e."id"
+                AND m."status" = 'READY'::"MediaStatus"
+                AND m."kind" = 'PHOTO'::"MediaKind"
+            )
+        ) ranked
+        WHERE rn <= ${TIMELINE_COVERS_PER_BUCKET}
+        ORDER BY "period" DESC, rn ASC
+      `),
     ]);
 
-    type Acc = Omit<TimelineBucket, 'covers'> & { coverIds: string[] };
-    const buckets = new Map<string, Acc>();
-    for (const d of days) {
-      const key = period(d.occurredOn);
-      const day = toDay(d.occurredOn);
-      const b = buckets.get(key) ?? {
-        period: key,
-        entryCount: 0,
-        photoCount: 0,
-        firstDay: day,
-        lastDay: day,
-        coverIds: [],
-      };
-      b.entryCount += d._count._all;
-      if (day < b.firstDay) b.firstDay = day;
-      if (day > b.lastDay) b.lastDay = day;
-      buckets.set(key, b);
-    }
-    for (const m of photos) {
-      const b = buckets.get(period(m.entry!.occurredOn));
-      if (!b) continue;
-      b.photoCount += 1;
-      if (b.coverIds.length < TIMELINE_COVERS_PER_BUCKET && !b.coverIds.includes(m.entryId!)) {
-        b.coverIds.push(m.entryId!);
-      }
+    const coversByPeriod = new Map<string, string[]>();
+    for (const r of coverRows) {
+      const arr = coversByPeriod.get(r.period) ?? [];
+      arr.push(r.entryId);
+      coversByPeriod.set(r.period, arr);
     }
 
-    const coverIds = [...buckets.values()].flatMap((b) => b.coverIds);
+    const coverIds = coverRows.map((r) => r.entryId);
     const covers = coverIds.length
       ? await this.withExtras(
           await this.prisma.entry.findMany({ where: { AND: [visible, { id: { in: coverIds } }] } }),
         )
       : [];
     const byId = new Map(covers.map((e) => [e.id, e]));
+
+    const buckets: TimelineBucket[] = bucketRows.map((b) => ({
+      period: b.period,
+      entryCount: Number(b.entryCount),
+      photoCount: Number(b.photoCount),
+      firstDay: toDay(b.firstDay),
+      lastDay: toDay(b.lastDay),
+      covers: (coversByPeriod.get(b.period) ?? [])
+        .map((id) => byId.get(id))
+        .filter((e): e is EntryDto => !!e),
+    }));
+
+    return { buckets };
+  }
+
+  /**
+   * Curated Shared Photo Gallery: fast paginated media-only feed returning ready PHOTO items
+   * with their parent entry's wrappedDek so clients can decrypt directly without loading text entries.
+   */
+  async timelinePhotos(
+    actorId: string,
+    scope: ListScope,
+    cursorRaw?: string,
+    limit = 36,
+  ): Promise<TimelinePhotosResponse> {
+    const space = await this.activeSpace(actorId);
+    if (scope === 'SHARED' && !space) return { items: [], nextCursor: null };
+
+    const cursor = cursorRaw ? decodePhotoCursor(cursorRaw) : null;
+    const entryWhere: Prisma.EntryWhereInput = {
+      AND: [
+        this.scopeWhere(actorId, space?.id ?? null, scope),
+        { status: 'PUBLISHED', deletedAt: null },
+      ],
+    };
+
+    const cursorWhere: Prisma.MediaWhereInput = cursor
+      ? {
+          OR: [
+            { entry: { occurredOn: { lt: toDate(cursor.o) } } },
+            { entry: { occurredOn: toDate(cursor.o), id: { lt: cursor.e } } },
+            {
+              entry: { occurredOn: toDate(cursor.o), id: cursor.e },
+              position: { gt: cursor.p },
+            },
+            {
+              entry: { occurredOn: toDate(cursor.o), id: cursor.e },
+              position: cursor.p,
+              id: { gt: cursor.m },
+            },
+          ],
+        }
+      : {};
+
+    const rows = await this.prisma.media.findMany({
+      where: {
+        status: 'READY',
+        kind: 'PHOTO',
+        entryId: { not: null },
+        entry: entryWhere,
+        ...cursorWhere,
+      },
+      include: {
+        entry: {
+          select: {
+            id: true,
+            authorId: true,
+            scope: true,
+            occurredOn: true,
+            wrappedDek: true,
+            wrapKeyVersion: true,
+          },
+        },
+      },
+      orderBy: [
+        { entry: { occurredOn: 'desc' } },
+        { entryId: 'desc' },
+        { position: 'asc' },
+        { id: 'asc' },
+      ],
+      take: limit + 1,
+    });
+
+    const page = rows.slice(0, limit);
+    const signed = await this.media.presignRows(page);
+    const last = page.at(-1);
+
     return {
-      buckets: [...buckets.values()].map(({ coverIds: ids, ...b }) => ({
-        ...b,
-        covers: ids.map((id) => byId.get(id)).filter((e): e is EntryDto => !!e),
+      items: page.map((r, idx) => ({
+        media: signed[idx]!,
+        entryId: r.entry!.id,
+        authorId: r.entry!.authorId,
+        scope: r.entry!.scope,
+        occurredOn: toDay(r.entry!.occurredOn),
+        wrappedDek: b64(r.entry!.wrappedDek),
+        wrapKeyVersion: r.entry!.wrapKeyVersion,
       })),
+      nextCursor:
+        rows.length > limit && last && last.entry
+          ? encodePhotoCursor({
+              o: toDay(last.entry.occurredOn),
+              e: last.entry.id,
+              p: last.position,
+              m: last.id,
+            })
+          : null,
     };
   }
 
@@ -329,7 +566,7 @@ export class EntriesService {
     return (await this.withExtras([entry]))[0]!;
   }
 
-  /** For reactions/comments: a published, non-deleted shared entry the caller can read. */
+  /** For reactions/comments/perspectives: a published, non-deleted shared entry the caller can read. */
   async requireSharedReadable(actorId: string, id: string): Promise<Entry> {
     const space = await this.activeSpace(actorId);
     const entry = space
@@ -345,6 +582,47 @@ export class EntriesService {
       : null;
     if (!entry) throw Errors.notFound('Entry');
     return entry;
+  }
+
+  // ---- Both-Sides Memory ("Partner's Perspective") --------------------------------------
+
+  /** Upsert the partner's encrypted perspective on a shared entry (sealed with entry DEK). */
+  async upsertPerspective(
+    actorId: string,
+    entryId: string,
+    body: UpsertPerspectiveRequest,
+  ): Promise<EntryPerspectiveDto> {
+    const entry = await this.requireSharedReadable(actorId, entryId);
+    if (entry.authorId === actorId) {
+      throw Errors.invalidState('Edit your own entry instead of adding a partner perspective');
+    }
+    const existing = await this.prisma.entryPerspective.findUnique({
+      where: { entryId_authorId: { entryId, authorId: actorId } },
+      select: { id: true },
+    });
+    const row = await this.prisma.entryPerspective.upsert({
+      where: { entryId_authorId: { entryId, authorId: actorId } },
+      create: {
+        entryId,
+        authorId: actorId,
+        ciphertext: bytes(body.ciphertext),
+      },
+      update: {
+        ciphertext: bytes(body.ciphertext),
+      },
+    });
+    if (!existing) {
+      await this.notifications.perspectiveAdded(actorId, entry.authorId, entryId);
+    }
+    return toPerspectiveDto(row);
+  }
+
+  /** Delete the caller's own partner perspective on a shared entry. */
+  async deletePerspective(actorId: string, entryId: string): Promise<void> {
+    await this.requireSharedReadable(actorId, entryId);
+    await this.prisma.entryPerspective.deleteMany({
+      where: { entryId, authorId: actorId },
+    });
   }
 
   // ---- writes ----------------------------------------------------------------------------
@@ -447,7 +725,7 @@ export class EntriesService {
     return entry;
   }
 
-  /** Shared → personal: author-only. The partner loses access; reactions and comments are removed. */
+  /** Shared → personal: author-only. The partner loses access; reactions, comments and perspectives are removed. */
   async unshare(actorId: string, id: string, body: UnshareEntryRequest): Promise<EntryDto> {
     const where = await this.writableWhere(actorId, id);
     await this.prisma.$transaction(async (tx) => {
@@ -464,6 +742,7 @@ export class EntriesService {
       if (res.count !== 1) return;
       await tx.reaction.deleteMany({ where: { entryId: id } });
       await tx.comment.deleteMany({ where: { entryId: id } });
+      await tx.entryPerspective.deleteMany({ where: { entryId: id } });
     });
     const entry = await this.prisma.entry.findFirst({
       where: { id, authorId: actorId, scope: 'PERSONAL' },

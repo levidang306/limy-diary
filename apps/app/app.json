@@ -62,7 +62,8 @@
         }
       ],
       "expo-sharing",
-      "expo-asset"
+      "expo-asset",
+      "./plugins/with-limy-widgets"
     ],
     "experiments": {
       "typedRoutes": true,

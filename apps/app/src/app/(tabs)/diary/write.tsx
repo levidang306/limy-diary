@@ -3,6 +3,7 @@ import {
   type EntryMedia,
   type EntryScope,
   type EntryPayload,
+  type PayloadAudio,
   type PayloadMedia,
   getDailyPrompt,
   getPromptById,
@@ -19,11 +20,13 @@ import { Button } from '@/components/button';
 import { Calendar } from '@/components/calendar';
 import { Card } from '@/components/card';
 import { DailyPromptCard } from '@/components/daily-prompt-card';
+import { Icon } from '@/components/icon';
 import { MoodPicker } from '@/components/mood-picker';
 import { Notice } from '@/components/notice';
 import { EncryptedImage } from '@/components/photo-thumb';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
+import { VoiceNotePlayer, VoiceNoteRecorder } from '@/components/voice-note';
 import { useCouple } from '@/couple/couple-store';
 import { useDiary } from '@/diary/diary-store';
 import { useI18n } from '@/i18n';
@@ -34,14 +37,25 @@ import {
   pickFromLibrary,
   previewUri,
   processPhoto,
+  sealAudio,
   sealPhoto,
   takePhoto,
   uploadSealed,
+  uploadSealedAudio,
   type PickedPhoto,
+  type SealedAudio,
   type SealedPhoto,
 } from '@/lib/photos';
 import { uuidv7 } from '@/lib/uuid';
+import type { RecordedVoice } from '@/lib/voice';
 import { fonts, radii, spacing, typeScale, useTheme } from '@/theme';
+
+const ExpoImage = Image as unknown as React.ComponentType<{
+  source: { uri: string };
+  style?: unknown;
+  contentFit?: 'cover' | 'contain';
+  accessibilityLabel?: string;
+}>;
 
 const AUTOSAVE_MS = 700;
 
@@ -67,12 +81,25 @@ interface EditorPhoto {
   error?: string;
 }
 
+/** An encrypted voice note in the editor. */
+interface EditorAudio {
+  id: string;
+  durationMs: number;
+  mimeType: string;
+  state: 'uploading' | 'ready' | 'error';
+  progress: number;
+  previewUrl?: string;
+  remote?: EntryMedia;
+  sealed?: SealedAudio;
+  error?: string;
+}
+
 /**
  * Write or edit an entry — personal, or shared with your partner (`?scope=shared`).
  * Personal entries' keys are wrapped with your diary key; shared ones' with the couple key.
  * Every change is autosaved to this device (sealed with the diary key)
- * so nothing is lost offline or on a crash; "Save" uploads it encrypted. Photos are resized, stripped of
- * EXIF, encrypted with a key derived from this entry's key and uploaded straight to storage.
+ * so nothing is lost offline or on a crash; "Save" uploads it encrypted. Photos and voice notes
+ * are encrypted with keys derived from this entry's key and uploaded straight to storage.
  */
 export default function WriteEntry() {
   const params = useLocalSearchParams<{
@@ -80,12 +107,15 @@ export default function WriteEntry() {
     date?: string;
     scope?: string;
     promptId?: string;
+    title?: string;
   }>();
   const { c } = useTheme();
   const { t, locale } = useI18n();
   const diary = useDiary();
   const couple = useCouple();
-  const [scope, setScope] = useState<EntryScope>(params.scope === 'shared' ? 'SHARED' : 'PERSONAL');
+  const [scope, setScope] = useState<EntryScope>(
+    params.scope?.toLowerCase() === 'shared' ? 'SHARED' : 'PERSONAL',
+  );
 
   const [id, setId] = useState<string | null>(params.id ?? null);
   const [dek, setDek] = useState<Uint8Array | null>(null);
@@ -94,6 +124,7 @@ export default function WriteEntry() {
   const [body, setBody] = useState('');
   const [mood, setMood] = useState<MoodId | undefined>();
   const [photos, setPhotos] = useState<EditorPhoto[]>([]);
+  const [audios, setAudios] = useState<EditorAudio[]>([]);
   const [occurredOn, setOccurredOn] = useState(params.date ?? today());
   const [pickingDate, setPickingDate] = useState(false);
   const [calMonth, setCalMonth] = useState(() => {
@@ -114,7 +145,7 @@ export default function WriteEntry() {
     }
     return getDailyPrompt();
   });
-  const [showPromptBanner, setShowPromptBanner] = useState(() => !params.id);
+  const [showPromptBanner, setShowPromptBanner] = useState(() => !params.id && !params.title);
   const [isListening, setIsListening] = useState(false);
   const recognitionRef = useRef<any>(null);
 
@@ -133,7 +164,7 @@ export default function WriteEntry() {
       let server = params.id ? diary.get(entryId) : undefined;
       if (params.id) {
         try {
-          server = await diary.fetchEntry(entryId); // fresh signed photo URLs + latest revision
+          server = await diary.fetchEntry(entryId);
         } catch {
           // Not on the server yet (offline-only draft) — fine.
         }
@@ -142,7 +173,6 @@ export default function WriteEntry() {
       isExisting.current = !!server;
       if (server) setScope(server.scope);
       else if (local?.scope) setScope(local.scope);
-      // The entry key: the server copy's, the unsent draft's, or a new one (photos are encrypted with it).
       setDek(server?.dek ?? (local?.dek ? crypto.fromB64(local.dek) : crypto.randomKey()));
       const source = local?.payload ?? server?.payload;
       if (source) {
@@ -160,6 +190,18 @@ export default function WriteEntry() {
             remote: remote.get(m.id),
           })),
         );
+        setAudios(
+          (source.audio ?? []).map((a) => ({
+            id: a.id,
+            durationMs: a.durationMs,
+            mimeType: a.mimeType,
+            state: 'ready' as const,
+            progress: 1,
+            remote: remote.get(a.id),
+          })),
+        );
+      } else if (params.title && !params.id) {
+        setTitle(params.title);
       } else if (params.promptId && !params.id) {
         const p = getPromptById(params.promptId);
         if (p) {
@@ -192,14 +234,18 @@ export default function WriteEntry() {
     const media: PayloadMedia[] = photos
       .filter((p) => p.state === 'ready')
       .map((p) => ({ id: p.id, w: p.w, h: p.h }));
+    const audio: PayloadAudio[] = audios
+      .filter((a) => a.state === 'ready')
+      .map((a) => ({ id: a.id, durationMs: a.durationMs, mimeType: a.mimeType }));
     return {
       v: 1,
       ...(title.trim() ? { title: title.trim() } : {}),
       body,
       ...(mood ? { mood } : {}),
       ...(media.length ? { media } : {}),
+      ...(audio.length ? { audio } : {}),
     };
-  }, [title, body, mood, photos]);
+  }, [title, body, mood, photos, audios]);
 
   const saveLocally = useCallback(async () => {
     if (!id || !dek) return;
@@ -216,13 +262,13 @@ export default function WriteEntry() {
   // Debounced local autosave.
   useEffect(() => {
     if (!loaded || !id || !dirty.current) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       saveLocally()
         .then(() => setSavedLocallyAt(new Date()))
         .catch(() => undefined);
     }, AUTOSAVE_MS);
-    return () => clearTimeout(t);
-  }, [title, body, mood, occurredOn, photos, loaded, id, saveLocally]);
+    return () => clearTimeout(timer);
+  }, [title, body, mood, occurredOn, photos, audios, loaded, id, saveLocally]);
 
   const edit =
     <T,>(setter: (v: T) => void) =>
@@ -238,9 +284,9 @@ export default function WriteEntry() {
       if (!title.trim()) {
         setTitle(promptText);
       } else if (!body.trim()) {
-        setBody(`💡 ${promptText}\n\n`);
+        setBody(`${promptText}\n\n`);
       } else {
-        setBody((prev) => `${prev.trimEnd()}\n\n💡 ${promptText}\n`);
+        setBody((prev) => `${prev.trimEnd()}\n\n${promptText}\n`);
       }
     },
     [title, body, locale],
@@ -277,7 +323,9 @@ export default function WriteEntry() {
         }
         if (finalTranscript.trim()) {
           dirty.current = true;
-          setBody((prev) => (prev ? `${prev.trimEnd()} ${finalTranscript.trim()}` : finalTranscript.trim()));
+          setBody((prev) =>
+            prev ? `${prev.trimEnd()} ${finalTranscript.trim()}` : finalTranscript.trim(),
+          );
         }
       };
       recognition.onerror = (e: any) => {
@@ -309,6 +357,9 @@ export default function WriteEntry() {
   const updatePhoto = (pid: string, patch: Partial<EditorPhoto>) =>
     setPhotos((list) => list.map((p) => (p.id === pid ? { ...p, ...patch } : p)));
 
+  const updateAudio = (aid: string, patch: Partial<EditorAudio>) =>
+    setAudios((list) => list.map((a) => (a.id === aid ? { ...a, ...patch } : a)));
+
   async function upload(photo: EditorPhoto, sealed: SealedPhoto) {
     updatePhoto(photo.id, { state: 'uploading', progress: 0, sealed, error: undefined });
     try {
@@ -323,9 +374,50 @@ export default function WriteEntry() {
     }
   }
 
+  async function uploadVoice(audio: EditorAudio, sealed: SealedAudio) {
+    updateAudio(audio.id, { state: 'uploading', progress: 0, sealed, error: undefined });
+    try {
+      await uploadSealedAudio(sealed, (f: number) =>
+        updateAudio(audio.id, { progress: f }),
+      );
+      dirty.current = true;
+      updateAudio(audio.id, { state: 'ready', progress: 1, sealed: undefined });
+    } catch (e) {
+      updateAudio(audio.id, {
+        state: 'error',
+        error: e instanceof ApiError ? e.message : t('diary.write.notices.uploadFailed'),
+      });
+    }
+  }
+
+  async function handleVoiceRecorded(voice: RecordedVoice) {
+    if (!dek) return;
+    if (photos.length + audios.length >= MAX_MEDIA_PER_ENTRY) {
+      setNotice({
+        tone: 'info',
+        text: t('diary.write.notices.maxPhotos', { count: MAX_MEDIA_PER_ENTRY }),
+      });
+      return;
+    }
+    const crypto = await getCrypto();
+    const audioId = uuidv7(crypto);
+    const sealed = sealAudio(crypto, dek, audioId, voice.bytes, voice.durationMs);
+    const item: EditorAudio = {
+      id: audioId,
+      durationMs: voice.durationMs,
+      mimeType: voice.mimeType,
+      state: 'uploading',
+      progress: 0,
+      previewUrl: voice.previewUrl,
+      sealed,
+    };
+    setAudios((prev) => [...prev, item]);
+    await uploadVoice(item, sealed);
+  }
+
   async function addPhotos(source: 'library' | 'camera') {
     if (!dek) return;
-    const room = MAX_MEDIA_PER_ENTRY - photos.length;
+    const room = MAX_MEDIA_PER_ENTRY - (photos.length + audios.length);
     if (room <= 0)
       return setNotice({
         tone: 'info',
@@ -353,7 +445,6 @@ export default function WriteEntry() {
       progress: 0,
     }));
     setPhotos((list) => [...list, ...fresh]);
-    // Two at a time keeps memory and bandwidth in check on phones.
     const queue = picked.map((p, i) => ({ picked: p, photo: fresh[i]! }));
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
@@ -381,6 +472,7 @@ export default function WriteEntry() {
   }
 
   const removePhoto = (pid: string) => edit(setPhotos)(photos.filter((p) => p.id !== pid));
+  const removeAudio = (aid: string) => edit(setAudios)(audios.filter((a) => a.id !== aid));
   const movePhoto = (index: number, delta: number) => {
     const next = [...photos];
     const [item] = next.splice(index, 1);
@@ -390,9 +482,12 @@ export default function WriteEntry() {
 
   async function submit(status: 'PUBLISHED' | 'DRAFT', overwrite = false) {
     if (!id || !dek) return;
-    if (!body.trim() && !title.trim() && photos.length === 0)
+    if (!body.trim() && !title.trim() && photos.length === 0 && audios.length === 0)
       return setNotice({ tone: 'error', text: t('diary.write.notices.empty') });
-    if (photos.some((p) => p.state === 'processing' || p.state === 'uploading')) {
+    if (
+      photos.some((p) => p.state === 'processing' || p.state === 'uploading') ||
+      audios.some((a) => a.state === 'uploading')
+    ) {
       return setNotice({ tone: 'info', text: t('diary.write.notices.stillUploading') });
     }
     if (scope === 'SHARED' && !isExisting.current && couple.status !== 'active') {
@@ -401,7 +496,7 @@ export default function WriteEntry() {
         text: t('diary.write.notices.needsCouple'),
       });
     }
-    if (photos.some((p) => p.state === 'error')) {
+    if (photos.some((p) => p.state === 'error') || audios.some((a) => a.state === 'error')) {
       return setNotice({
         tone: 'error',
         text: t('diary.write.notices.photoErrors'),
@@ -410,14 +505,14 @@ export default function WriteEntry() {
     setBusy(status === 'PUBLISHED' ? 'publish' : 'draft');
     setNotice(null);
     try {
-      if (overwrite) await diary.fetchEntry(id); // pick up the latest revision, then write over it
+      if (overwrite) await diary.fetchEntry(id);
       await diary.save({
         id,
         payload: payload(),
         occurredOn,
         status,
         dek,
-        mediaIds: photos.map((p) => p.id),
+        mediaIds: [...photos.map((p) => p.id), ...audios.map((a) => a.id)],
         scope,
       });
       await diary.discardLocalDraft(id);
@@ -425,7 +520,6 @@ export default function WriteEntry() {
       if (status === 'PUBLISHED') router.replace(`/diary/entry/${id}`);
       else router.replace('/diary/drafts');
     } catch (e) {
-      // Make sure the latest text is on the device before reporting anything.
       await saveLocally().catch(() => undefined);
       if (e instanceof ApiError && e.code === 'REVISION_CONFLICT') {
         setNotice({
@@ -464,9 +558,9 @@ export default function WriteEntry() {
     );
   }
 
-  const uploading = photos.filter(
-    (p) => p.state === 'processing' || p.state === 'uploading',
-  ).length;
+  const uploading =
+    photos.filter((p) => p.state === 'processing' || p.state === 'uploading').length +
+    audios.filter((a) => a.state === 'uploading').length;
 
   return (
     <Screen
@@ -559,8 +653,9 @@ export default function WriteEntry() {
           accessibilityLabel={t('diary.write.prompts.show')}
           style={styles.promptToggle}
         >
+          <Icon name="sparkles" size={14} color={c.primary} />
           <Text variant="caption" color="primary">
-            💡 {t('diary.write.prompts.show')}
+            {t('diary.write.prompts.show')}
           </Text>
         </Pressable>
       )}
@@ -616,6 +711,11 @@ export default function WriteEntry() {
                 },
               ]}
             >
+              <Icon
+                name={isListening ? 'stop' : 'mic'}
+                size={14}
+                color={isListening ? c.primary : c.textMuted}
+              />
               <Text
                 variant="caption"
                 style={{
@@ -624,14 +724,60 @@ export default function WriteEntry() {
                 }}
               >
                 {isListening
-                  ? `⏹ ${t('diary.write.dictation.listening')}`
-                  : `🎙️ ${t('diary.write.dictation.buttonStart')}`}
+                  ? t('diary.write.dictation.listening')
+                  : t('diary.write.dictation.buttonStart')}
               </Text>
             </Pressable>
           ) : null}
         </View>
       </Card>
 
+      {/* Encrypted Voice Notes */}
+      <Card>
+        <View style={styles.photoHeader}>
+          <Text variant="label" color="textMuted">
+            {t('rituals.voice.title')}
+          </Text>
+          <Text variant="caption" color="textMuted">
+            {t('rituals.voice.maxLength')}
+          </Text>
+        </View>
+        {audios.map((a) => (
+          <View key={a.id} style={{ gap: spacing.xs }}>
+            <VoiceNotePlayer
+              dek={dek}
+              media={a.remote}
+              meta={{ id: a.id, durationMs: a.durationMs, mimeType: a.mimeType }}
+              previewUrl={a.previewUrl}
+              onRemove={() => removeAudio(a.id)}
+            />
+            {a.state === 'uploading' ? (
+              <Text variant="caption" color="textMuted">
+                {`${Math.round(a.progress * 100)}%`}
+              </Text>
+            ) : null}
+            {a.state === 'error' ? (
+              <Pressable
+                onPress={() => (a.sealed ? uploadVoice(a, a.sealed) : removeAudio(a.id))}
+                accessibilityRole="button"
+              >
+                <Text variant="caption" color="danger">
+                  {a.error} · {a.sealed ? t('diary.write.retry') : t('diary.write.remove')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+        <View style={{ alignItems: 'flex-start' }}>
+          <VoiceNoteRecorder
+            disabled={photos.length + audios.length >= MAX_MEDIA_PER_ENTRY}
+            onRecorded={handleVoiceRecorded}
+            onError={(msg) => setNotice({ tone: 'error', text: msg })}
+          />
+        </View>
+      </Card>
+
+      {/* Encrypted Photos */}
       <Card>
         <View style={styles.photoHeader}>
           <Text variant="label" color="textMuted">
@@ -647,7 +793,7 @@ export default function WriteEntry() {
             {photos.map((p, i) => (
               <View key={p.id} style={styles.tile}>
                 {p.preview ? (
-                  <Image
+                  <ExpoImage
                     source={{ uri: p.preview }}
                     style={StyleSheet.absoluteFill}
                     contentFit="cover"
@@ -731,7 +877,7 @@ export default function WriteEntry() {
               label={t('diary.write.addPhotos')}
               variant="secondary"
               onPress={() => addPhotos('library')}
-              disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
+              disabled={photos.length + audios.length >= MAX_MEDIA_PER_ENTRY}
             />
           </View>
           {Platform.OS !== 'web' ? (
@@ -740,7 +886,7 @@ export default function WriteEntry() {
                 label={t('diary.write.camera')}
                 variant="secondary"
                 onPress={() => addPhotos('camera')}
-                disabled={photos.length >= MAX_MEDIA_PER_ENTRY}
+                disabled={photos.length + audios.length >= MAX_MEDIA_PER_ENTRY}
               />
             </View>
           ) : null}
@@ -821,6 +967,9 @@ const styles = StyleSheet.create({
   photoButtons: { flexDirection: 'row', gap: spacing.sm },
   promptToggle: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
     paddingVertical: spacing.xs,
     paddingHorizontal: spacing.sm,
     borderRadius: radii.pill,

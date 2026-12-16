@@ -3,8 +3,9 @@ import { FlatList, Platform, StyleSheet, View, type ListRenderItem } from 'react
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useDocumentTitle } from '@/lib/use-document-title';
-import { maxContentWidth, spacing, useTheme } from '@/theme';
+import { maxContentWidth, maxWideContentWidth, spacing, useTheme } from '@/theme';
 
+import { MaintenanceNotice } from './maintenance-notice';
 import { Text } from './text';
 
 /**
@@ -14,6 +15,8 @@ import { Text } from './text';
 export function ListScreen<T>({
   title,
   subtitle,
+  right,
+  wide = false,
   header,
   data,
   renderItem,
@@ -24,6 +27,8 @@ export function ListScreen<T>({
 }: {
   title: string;
   subtitle?: string;
+  right?: ReactNode;
+  wide?: boolean;
   header?: ReactNode;
   data: readonly T[];
   renderItem: ListRenderItem<T>;
@@ -34,29 +39,34 @@ export function ListScreen<T>({
 }) {
   const { c } = useTheme();
   useDocumentTitle(title);
+  const colStyle = [styles.column, { maxWidth: wide ? maxWideContentWidth : maxContentWidth }];
   return (
     <SafeAreaView edges={['top']} style={[styles.safe, { backgroundColor: c.background }]}>
       <FlatList
         data={data}
         keyExtractor={keyExtractor}
-        renderItem={(info) => <View style={styles.column}>{renderItem(info)}</View>}
+        renderItem={(info) => <View style={colStyle}>{renderItem(info)}</View>}
         ListHeaderComponent={
-          <View style={[styles.column, styles.headerBlock]}>
-            <View>
-              <Text variant="title" heading={1}>
-                {title}
-              </Text>
-              {subtitle ? (
-                <Text color="textMuted" style={{ marginTop: spacing.xs }}>
-                  {subtitle}
+          <View style={[...colStyle, styles.headerBlock]}>
+            <View style={styles.headerRow}>
+              <View style={{ flex: 1 }}>
+                <Text variant="title" heading={1}>
+                  {title}
                 </Text>
-              ) : null}
+                {subtitle ? (
+                  <Text color="textMuted" style={{ marginTop: spacing.xs }}>
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
+              {right}
             </View>
+            <MaintenanceNotice />
             {header}
           </View>
         }
-        ListEmptyComponent={empty ? <View style={styles.column}>{empty}</View> : undefined}
-        ListFooterComponent={footer ? <View style={styles.column}>{footer}</View> : undefined}
+        ListEmptyComponent={empty ? <View style={colStyle}>{empty}</View> : undefined}
+        ListFooterComponent={footer ? <View style={colStyle}>{footer}</View> : undefined}
         ItemSeparatorComponent={Separator}
         contentContainerStyle={styles.scroll}
         contentInsetAdjustmentBehavior="automatic"
@@ -81,6 +91,7 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === 'web' ? spacing.xxl : spacing.lg,
     paddingBottom: 120,
   },
-  column: { width: '100%', maxWidth: maxContentWidth, alignSelf: 'center' },
+  column: { width: '100%', alignSelf: 'center' },
+  headerRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   headerBlock: { gap: spacing.lg, marginBottom: spacing.lg },
 });

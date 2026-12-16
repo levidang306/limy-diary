@@ -33,6 +33,7 @@ interface AuthContextValue {
   signIn: (input: Omit<LoginRequest, 'device'>) => Promise<void>;
   signUp: (input: Omit<SignupRequest, 'device'>) => Promise<void>;
   signInWithGoogle: (idToken: string) => Promise<void>;
+  refreshSession: () => Promise<boolean>;
   signOut: () => Promise<void>;
   reloadUser: () => Promise<void>;
   updateProfile: (input: UpdateMeRequest) => Promise<void>;
@@ -101,6 +102,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await api.adopt(session);
   }, []);
 
+  const refreshSession = useCallback(async () => {
+    try {
+      const session = await api.refresh();
+      return Boolean(session);
+    } catch {
+      return false;
+    }
+  }, []);
+
   const signOut = useCallback(async () => {
     await unregisterPush().catch(() => undefined);
     try {
@@ -128,8 +138,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, user, signIn, signUp, signInWithGoogle, signOut, reloadUser, updateProfile }),
-    [status, user, signIn, signUp, signInWithGoogle, signOut, reloadUser, updateProfile],
+    () => ({
+      status,
+      user,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      refreshSession,
+      signOut,
+      reloadUser,
+      updateProfile,
+    }),
+    [
+      status,
+      user,
+      signIn,
+      signUp,
+      signInWithGoogle,
+      refreshSession,
+      signOut,
+      reloadUser,
+      updateProfile,
+    ],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

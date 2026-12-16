@@ -6,6 +6,7 @@ import { AuthScreen } from '@/components/auth-screen';
 import { Button } from '@/components/button';
 import { LinkText } from '@/components/link-text';
 import { Notice } from '@/components/notice';
+import { SsoButtons } from '@/components/sso-buttons';
 import { TextField, type TextFieldHandle } from '@/components/text-field';
 import { useI18n } from '@/i18n';
 import { ApiError } from '@/lib/api';
@@ -37,6 +38,7 @@ export default function SignIn() {
     <AuthScreen title={t('auth.signIn.title')} subtitle={t('auth.signIn.subtitle')}>
       {deleted && !error ? <Notice tone="success">{t('auth.signIn.accountDeleted')}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
+      <SsoButtons disabled={busy} onError={setError} />
       <TextField
         label={t('auth.fields.email')}
         value={email}

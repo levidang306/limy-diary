@@ -7,8 +7,10 @@ import {
   type CreateCoupleRequest,
   type CreateInviteRequest,
   type InviteInfo,
+  type MemberAvatar,
   type ReshareKeyRequest,
   type RotateCoupleKeyRequest,
+  type SetAvatarRequest,
   type StoreMyKeyRequest,
   type UpdateCoupleProfileRequest,
 } from '@limy/contracts';
@@ -17,6 +19,7 @@ import { Injectable } from '@nestjs/common';
 import { Errors } from '../common/errors.js';
 import { safeEqual, sha256 } from '../common/secure-random.js';
 import type { CoupleMember, Prisma } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const bytes = (b64: string) => Buffer.from(b64, 'base64url');
@@ -30,7 +33,10 @@ type Tx = Prisma.TransactionClient;
  */
 @Injectable()
 export class CouplesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly media: MediaService,
+  ) {}
 
   private async requireReady(userId: string): Promise<void> {
     const user = await this.prisma.user.findUniqueOrThrow({
@@ -58,13 +64,75 @@ export class CouplesService {
       this.prisma.coupleMember.findMany({
         where: { coupleSpaceId: space.id, leftAt: null },
         orderBy: { joinedAt: 'asc' },
-        include: { user: { select: { displayName: true, keys: { select: { publicKey: true } } } } },
+        include: {
+          user: {
+            select: {
+              displayName: true,
+              avatarMediaId: true,
+              avatarKeyPersonal: true,
+              avatarKeyShared: true,
+              avatarCskVersion: true,
+              avatarMedia: {
+                select: {
+                  id: true,
+                  status: true,
+                  objectKey: true,
+                  thumbKey: true,
+                  thumbSize: true,
+                },
+              },
+              keys: { select: { publicKey: true, umkVersion: true } },
+            },
+          },
+        },
       }),
       this.prisma.coupleInvite.findFirst({
         where: { coupleSpaceId: space.id, status: 'PENDING', expiresAt: { gt: new Date() } },
         orderBy: { createdAt: 'desc' },
       }),
     ]);
+
+    const memberDtos = await Promise.all(
+      members.map(async (m) => {
+        let avatar: MemberAvatar | null = null;
+        const av = m.user.avatarMedia;
+        if (av && av.status === 'READY') {
+          if (m.userId === userId && m.user.avatarKeyPersonal) {
+            const urls = await this.media.presignAvatarUrls(av);
+            avatar = {
+              mediaId: av.id,
+              ...urls,
+              wrappedKey: b64(m.user.avatarKeyPersonal)!,
+              wrapKeyVersion: m.user.keys?.umkVersion ?? 1,
+              keyScope: 'PERSONAL',
+            };
+          } else if (
+            m.user.avatarKeyShared &&
+            m.user.avatarCskVersion &&
+            m.user.avatarCskVersion === space.cskVersion
+          ) {
+            const urls = await this.media.presignAvatarUrls(av);
+            avatar = {
+              mediaId: av.id,
+              ...urls,
+              wrappedKey: b64(m.user.avatarKeyShared)!,
+              wrapKeyVersion: m.user.avatarCskVersion,
+              keyScope: 'SHARED',
+            };
+          }
+        }
+        return {
+          userId: m.userId,
+          displayName: m.user.displayName,
+          role: m.role,
+          joinedAt: m.joinedAt.toISOString(),
+          publicKey: b64(m.user.keys?.publicKey),
+          keyStatus: keyStatus(m),
+          avatar,
+        };
+      }),
+    );
+
     return {
       space: {
         id: space.id,
@@ -80,18 +148,100 @@ export class CouplesService {
         wrappedCsk: b64(me.wrappedCsk),
         sealedCsk: b64(me.sealedCsk),
       },
-      members: members.map((m) => ({
-        userId: m.userId,
-        displayName: m.user.displayName,
-        role: m.role,
-        joinedAt: m.joinedAt.toISOString(),
-        publicKey: b64(m.user.keys?.publicKey),
-        keyStatus: keyStatus(m),
-      })),
+      members: memberDtos,
       invite: invite
         ? { lookupId: invite.lookupId, expiresAt: invite.expiresAt.toISOString() }
         : null,
     };
+  }
+
+  /** Fetch the caller's own encrypted avatar (even when not in a couple space). */
+  async getMyAvatar(userId: string): Promise<MemberAvatar | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: {
+        avatarKeyPersonal: true,
+        keys: { select: { umkVersion: true } },
+        avatarMedia: {
+          select: { id: true, status: true, objectKey: true, thumbKey: true, thumbSize: true },
+        },
+      },
+    });
+    if (!user?.avatarMedia || user.avatarMedia.status !== 'READY' || !user.avatarKeyPersonal) {
+      return null;
+    }
+    const urls = await this.media.presignAvatarUrls(user.avatarMedia);
+    return {
+      mediaId: user.avatarMedia.id,
+      ...urls,
+      wrappedKey: b64(user.avatarKeyPersonal)!,
+      wrapKeyVersion: user.keys?.umkVersion ?? 1,
+      keyScope: 'PERSONAL',
+    };
+  }
+
+  /** Set or replace the caller's encrypted avatar portrait. */
+  async setMyAvatar(userId: string, body: SetAvatarRequest): Promise<MemberAvatar> {
+    const media = await this.prisma.media.findFirst({
+      where: { id: body.mediaId, ownerId: userId, status: 'READY', kind: 'AVATAR' },
+      select: { id: true, objectKey: true, thumbKey: true, thumbSize: true },
+    });
+    if (!media) throw Errors.invalidMedia();
+
+    if (body.wrappedKeyShared) {
+      const me = await this.membership(userId);
+      if (!body.cskVersion || body.cskVersion !== me.coupleSpace.cskVersion) {
+        throw Errors.staleKeyVersion();
+      }
+    }
+
+    const prev = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarMediaId: true, keys: { select: { umkVersion: true } } },
+    });
+
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        avatarMediaId: media.id,
+        avatarKeyPersonal: bytes(body.wrappedKeyPersonal),
+        avatarKeyShared: body.wrappedKeyShared ? bytes(body.wrappedKeyShared) : null,
+        avatarCskVersion: body.wrappedKeyShared ? (body.cskVersion ?? null) : null,
+      },
+    });
+
+    if (prev?.avatarMediaId && prev.avatarMediaId !== media.id) {
+      await this.media.deleteByIds([prev.avatarMediaId]);
+    }
+
+    const urls = await this.media.presignAvatarUrls(media);
+    return {
+      mediaId: media.id,
+      ...urls,
+      wrappedKey: body.wrappedKeyPersonal,
+      wrapKeyVersion: prev?.keys?.umkVersion ?? 1,
+      keyScope: 'PERSONAL',
+    };
+  }
+
+  /** Remove the caller's encrypted avatar portrait and delete its encrypted objects. */
+  async clearMyAvatar(userId: string): Promise<void> {
+    const prev = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { avatarMediaId: true },
+    });
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        avatarMediaId: null,
+        avatarKeyPersonal: null,
+        avatarKeyShared: null,
+        avatarCskVersion: null,
+      },
+    });
+    if (prev?.avatarMediaId) {
+      await this.media.deleteByIds([prev.avatarMediaId]);
+    }
   }
 
   async create(userId: string, body: CreateCoupleRequest): Promise<CoupleSpaceResponse> {
